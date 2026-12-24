@@ -115,8 +115,9 @@ yoroxi-mokv/
 │   ├── server.py      # Standalone OpenAI-compatible HTTP server
 │   └── cli.py         # `mokv` CLI tool suite
 ├── paper/
-│   ├── mokv_paper.tex # arXiv / Zenodo LaTeX preprint draft
-│   └── mokv_paper.md  # Markdown preview of the paper
+│   ├── mokv_paper.tex   # arXiv / Zenodo LaTeX preprint draft
+│   ├── mokv_paper.md    # Markdown preview of the paper (English)
+│   └── mokv_paper.ja.md # Markdown preview of the paper (Japanese)
 ├── scripts/
 │   ├── demo_coding_recall.py    # Multi-turn coding recall & prompt-reduction demo
 │   └── verify_format_compat.py  # Binary `.mokv` round-trip verification across quant formats

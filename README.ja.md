@@ -90,7 +90,7 @@ pytest
 
 - [アーキテクチャとルーティング設計 (docs/architecture.md)](docs/architecture.md)
 - [`.mokv` バイナリフォーマット仕様 (docs/mokv_format.md)](docs/mokv_format.md)
-- [論文ドラフト (paper/mokv_paper.md)](paper/mokv_paper.md)
+- [論文ドラフト 日本語版 (paper/mokv_paper.ja.md)](paper/mokv_paper.ja.md) / [English (paper/mokv_paper.md)](paper/mokv_paper.md) / [LaTeX (paper/mokv_paper.tex)](paper/mokv_paper.tex)
 
 ## ライセンス
 

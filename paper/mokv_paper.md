@@ -2,7 +2,7 @@
 
 **Author**: yoroxi team  
 **Date**: December 2026  
-**LaTeX Source**: [`mokv_paper.tex`](mokv_paper.tex)  
+**LaTeX Source / Japanese**: [`mokv_paper.tex`](mokv_paper.tex) / [`mokv_paper.ja.md`](mokv_paper.ja.md)  
 **License (Reference Implementation & Artifacts)**: Yoroxi Reciprocal Distillation License 1.0 (`YRDL-1.0`)
 
 ---
