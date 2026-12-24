@@ -141,6 +141,59 @@ class MoKVReplHarness:
             "file", rel, content, f"lines={n_lines} bytes={len(content)}"
         )
 
+    def tool_read_doc(
+        self, path: str, max_chunk_chars: int = 2400, max_chunks: int = 400
+    ) -> list[FoldedEvidenceRef]:
+        """Read a large document (LaTeX/Markdown/text), split into section chunks,
+        encode each chunk into `.mokv`, and keep only a compact Table of Contents
+        in the prompt."""
+        p = self._resolve_safe_path(path)
+        if not p.is_file():
+            raise FileNotFoundError(f"File not found: {path}")
+        content = p.read_text(encoding="utf-8", errors="replace")
+        rel = p.relative_to(self.workspace).as_posix()
+
+        # Split by LaTeX \section/\subsection or Markdown #/## headings
+        heading_re = re.compile(
+            r"(?m)^(?:\\(?:sub)?section\*?\{([^}]+)\}|#{1,3}\s+(.+))$"
+        )
+        matches = list(heading_re.finditer(content))
+        sections: list[tuple[str, str]] = []
+        if matches:
+            if matches[0].start() > 0:
+                preamble = content[: matches[0].start()].strip()
+                if len(preamble) >= 80:
+                    sections.append(("Preamble / Abstract", preamble))
+            for idx, m in enumerate(matches):
+                title = (m.group(1) or m.group(2) or f"Section {idx + 1}").strip()
+                end = matches[idx + 1].start() if idx + 1 < len(matches) else len(content)
+                body = content[m.start() : end].strip()
+                if body:
+                    sections.append((title, body))
+        else:
+            sections.append((rel, content))
+
+        # Subdivide oversized sections on paragraph boundaries
+        from .chunker import _split_long_block
+
+        refs: list[FoldedEvidenceRef] = []
+        for title, body in sections:
+            pieces = _split_long_block(body, max_chunk_chars)
+            for pi, piece in enumerate(pieces):
+                if len(refs) >= max_chunks:
+                    break
+                part_title = f"{title} (part {pi + 1}/{len(pieces)})" if len(pieces) > 1 else title
+                ref = self._fold_into_mokv(
+                    "doc",
+                    f"{rel} :: {part_title}",
+                    piece,
+                    f"chars={len(piece)}",
+                )
+                refs.append(ref)
+            if len(refs) >= max_chunks:
+                break
+        return refs
+
     def tool_write(self, path: str, content: str) -> FoldedEvidenceRef:
         p = self._resolve_safe_path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -400,6 +453,14 @@ def run_repl_from_args(args: argparse.Namespace) -> int:
             )
             for e in harness.evidence:
                 print(f"  {e.ev_id}  [{e.kind}]  {e.label}  ({e.summary})")
+            continue
+        if line.startswith("/read-doc "):
+            try:
+                refs = harness.tool_read_doc(line[10:].strip())
+                toks = sum(r.raw_tokens for r in refs)
+                print(f"Folded document into {len(refs)} .mokv chunks ({toks} total tokens)")
+            except Exception as exc:
+                print(f"Error: {exc}")
             continue
         if line.startswith("/read "):
             try:

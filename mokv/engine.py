@@ -371,6 +371,7 @@ class TransformersMoKVEngine(BaseMoKVEngine):
         quant_format: QuantFormat = QuantFormat.INT4_G32,
         device: str = "auto",
         dtype: str = "auto",
+        load_in_4bit: bool = False,
         router_config: MoKVRouterConfig | None = None,
         supersede_jaccard: float = 0.70,
         kv_capacity: int = 1024,
@@ -389,34 +390,57 @@ class TransformersMoKVEngine(BaseMoKVEngine):
             )
         )
         self.tokenizer = AutoTokenizer.from_pretrained(model_id_or_path)
+        load_kwargs: dict[str, Any] = {
+            "dtype": torch_dtype,
+            "device_map": device if device != "cpu" else None,
+        }
+        if load_in_4bit:
+            from transformers import BitsAndBytesConfig
+
+            load_kwargs["quantization_config"] = BitsAndBytesConfig(
+                load_in_4bit=True,
+                bnb_4bit_compute_dtype=torch.bfloat16,
+                bnb_4bit_quant_type="nf4",
+            )
         self.model = AutoModelForCausalLM.from_pretrained(
-            model_id_or_path,
-            torch_dtype=torch_dtype,
-            device_map=device if device != "cpu" else None,
+            model_id_or_path, **load_kwargs
         )
         if device == "cpu":
             self.model.to("cpu")
         self.model.eval()
         self._device = next(self.model.parameters()).device
 
-        cfg = self.model.config
+        cfg = getattr(self.model.config, "text_config", self.model.config)
         n_layers = int(getattr(cfg, "num_hidden_layers", None) or 0)
-        n_attn_heads = int(getattr(cfg, "num_attention_heads", None) or 1)
-        n_kv_heads = int(getattr(cfg, "num_key_value_heads", None) or n_attn_heads)
+        layer_types = list(getattr(cfg, "layer_types", None) or [])
+        self._kv_layer_ids = list(range(n_layers))
+        self._kv_layer_set = set(self._kv_layer_ids)
+
+        per_layer = getattr(cfg, "per_layer_config", None)
+        ref_cfg = per_layer[0] if (per_layer and n_layers > 0) else cfg
+        n_attn_heads = int(getattr(ref_cfg, "num_attention_heads", None) or 1)
+        n_kv_heads = int(getattr(ref_cfg, "num_key_value_heads", None) or n_attn_heads)
         head_dim = int(
-            getattr(cfg, "head_dim", None)
+            getattr(ref_cfg, "head_dim", None)
+            or getattr(cfg, "global_head_dim", None)
             or (int(getattr(cfg, "hidden_size", None) or 64) // max(1, n_attn_heads))
         )
+
         model_family = str(getattr(cfg, "model_type", None) or "transformers")
         model_identify = compute_model_identify(
             model_family=model_family,
             weight_identity=str(model_id_or_path),
-            layout_tag=f"h{n_kv_heads}_d{head_dim}",
-            kv_layer_ids=list(range(n_layers)),
+            layout_tag=f"h{n_kv_heads}_d{head_dim}_all{n_layers}",
+            kv_layer_ids=self._kv_layer_ids,
             quant_format=quant_format,
         )
         self._head_dim = head_dim
-        self._inv_freq = self._extract_inv_freq(cfg, head_dim)
+        self._layer_inv_freqs = self._extract_per_layer_inv_freqs(
+            cfg, n_layers, layer_types, head_dim
+        )
+        self._inv_freq = self._layer_inv_freqs.get(
+            0, np.zeros(head_dim // 2, dtype=np.float64)
+        )
         self._eos_ids = self._extract_eos_ids()
 
         super().__init__(
@@ -429,21 +453,54 @@ class TransformersMoKVEngine(BaseMoKVEngine):
             kv_capacity=kv_capacity,
         )
 
-    def _extract_inv_freq(self, cfg: Any, head_dim: int) -> np.ndarray:
-        """Read rotary inv_freq from the loaded model (supports partial RoPE & scaling)."""
+    def _extract_per_layer_inv_freqs(
+        self, cfg: Any, n_layers: int, layer_types: list[str], head_dim: int
+    ) -> dict[int, np.ndarray]:
+        """Read exact per-layer rotary inv_freq tensors directly from the loaded model."""
         base = getattr(self.model, "model", self.model)
+        base = getattr(base, "language_model", base)
         rotary = getattr(base, "rotary_emb", None)
-        if rotary is not None and hasattr(rotary, "inv_freq"):
-            inv = getattr(rotary, "inv_freq")
-            if inv is not None:
-                return inv.detach().float().cpu().numpy().astype(np.float64)
-        rope_theta = float(getattr(cfg, "rope_theta", None) or 10000.0)
-        partial = float(getattr(cfg, "partial_rotary_factor", None) or 1.0)
-        rotary_dim = max(2, int(round(head_dim * partial)) // 2 * 2)
-        return 1.0 / (
-            rope_theta
-            ** (np.arange(0, rotary_dim, 2, dtype=np.float64) / float(rotary_dim))
-        )
+
+        full_inv = None
+        slid_inv = None
+        shared_inv = None
+        if rotary is not None:
+            for attr, target in (
+                ("full_attention_inv_freq", "full"),
+                ("sliding_attention_inv_freq", "slid"),
+                ("inv_freq", "shared"),
+            ):
+                t = getattr(rotary, attr, None)
+                if t is not None:
+                    arr = t.detach().float().cpu().numpy().astype(np.float64)
+                    if target == "full":
+                        full_inv = arr
+                    elif target == "slid":
+                        slid_inv = arr
+                    else:
+                        shared_inv = arr
+
+        if shared_inv is None and full_inv is None:
+            rope_theta = float(getattr(cfg, "rope_theta", None) or 10000.0)
+            partial = float(getattr(cfg, "partial_rotary_factor", None) or 1.0)
+            rotary_dim = max(2, int(round(head_dim * partial)) // 2 * 2)
+            shared_inv = 1.0 / (
+                rope_theta
+                ** (np.arange(0, rotary_dim, 2, dtype=np.float64) / float(rotary_dim))
+            )
+
+        out: dict[int, np.ndarray] = {}
+        for lid in range(n_layers):
+            lt = layer_types[lid] if lid < len(layer_types) else ""
+            if lt == "full_attention" and full_inv is not None:
+                out[lid] = full_inv
+            elif lt == "sliding_attention" and slid_inv is not None:
+                out[lid] = slid_inv
+            elif shared_inv is not None:
+                out[lid] = shared_inv
+            elif full_inv is not None:
+                out[lid] = full_inv
+        return out
 
     def _extract_eos_ids(self) -> set[int]:
         ids: set[int] = set()
@@ -491,7 +548,7 @@ class TransformersMoKVEngine(BaseMoKVEngine):
 
         layers: list[MemoryLayerKV] = []
         for lid, k_t, v_t in self._iter_cache_layers(pkv):
-            if k_t is None or v_t is None:
+            if k_t is None or v_t is None or lid not in self._kv_layer_set:
                 continue
             k_np = k_t[0].float().cpu().numpy()  # [n_kv_heads, seq_len, head_dim]
             v_np = v_t[0].float().cpu().numpy()
@@ -527,7 +584,12 @@ class TransformersMoKVEngine(BaseMoKVEngine):
         mem_slices: list[tuple[MemorySnapshot, int]] = []
         total_mem = 0
         for snap in snaps:
-            take = min(snap.seq_len, max(0, budget - total_mem))
+            min_layer_len = (
+                min(l.seq_len for l in snap.kv_layers)
+                if snap.kv_layers
+                else snap.seq_len
+            )
+            take = min(snap.seq_len, min_layer_len, max(0, budget - total_mem))
             if take <= 0:
                 break
             mem_slices.append((snap, take))
@@ -535,14 +597,30 @@ class TransformersMoKVEngine(BaseMoKVEngine):
 
         layer_maps = [{l.layer_id: l for l in snap.kv_layers} for snap, _ in mem_slices]
         for lid, (pk, pv) in enumerate(prompt_kv):
-            k_parts = [pk]
-            v_parts = [pv]
-            cur_off = prompt_len
+            inv_f = self._layer_inv_freqs.get(lid, self._inv_freq)
+            k_parts = []
+            v_parts = []
+            cur_off = 0
             for (snap, take), lmap in zip(mem_slices, layer_maps):
                 layer = lmap.get(lid)
                 if layer is None:
+                    k_parts.append(
+                        torch.zeros(
+                            (1, pk.shape[1], take, pk.shape[3]),
+                            device=pk.device,
+                            dtype=pk.dtype,
+                        )
+                    )
+                    v_parts.append(
+                        torch.zeros(
+                            (1, pv.shape[1], take, pv.shape[3]),
+                            device=pv.device,
+                            dtype=pv.dtype,
+                        )
+                    )
+                    cur_off += take
                     continue
-                k_np = shift_rope_keys(layer.k[:, :take, :], cur_off, self._inv_freq)
+                k_np = shift_rope_keys(layer.k[:, :take, :], cur_off, inv_f)
                 v_np = layer.v[:, :take, :]
                 k_parts.append(
                     torch.from_numpy(k_np)
@@ -555,6 +633,21 @@ class TransformersMoKVEngine(BaseMoKVEngine):
                     .to(device=pv.device, dtype=pv.dtype)
                 )
                 cur_off += take
+
+            # Place immutable prompt AFTER memory experts at [total_mem .. total_mem + prompt_len - 1]
+            # so the assistant turn cue (<start_of_turn>model\n) stays directly before generation!
+            if total_mem > 0:
+                pk_shifted = shift_rope_keys(
+                    pk[0].float().cpu().numpy(), total_mem, inv_f
+                )
+                k_parts.append(
+                    torch.from_numpy(pk_shifted)
+                    .unsqueeze(0)
+                    .to(device=pk.device, dtype=pk.dtype)
+                )
+            else:
+                k_parts.append(pk.clone())
+            v_parts.append(pv.clone())
             cache.update(torch.cat(k_parts, dim=2), torch.cat(v_parts, dim=2), lid)
 
         return cache, total_mem
