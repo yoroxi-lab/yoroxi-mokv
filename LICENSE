@@ -1,0 +1,57 @@
+Yoroxi Reciprocal Distillation License 1.0 (YRDL-1.0)
+SPDX-License-Identifier: LicenseRef-Yoroxi-Reciprocal-Distillation-1.0
+
+Copyright (c) 2026 yoroxi team
+
+Preamble
+This license is NOT intended to collect commercial licensing fees. It exists to
+uphold reciprocity in open AI research: entities that benefit from open
+knowledge and open-source research while prohibiting third parties from
+distilling, evaluating, or training on the outputs of their own models should
+not unilaterally appropriate open work. Anyone — individual, researcher, or
+commercial organization — who respects reciprocal distillation is free to use,
+modify, and deploy this Work without charge.
+
+1. Grant of Rights
+Subject to the conditions in Sections 2 and 3, permission is hereby granted,
+free of charge, to any person or organization ("Licensee") obtaining a copy of
+this software, associated documentation, specifications, and architectural
+materials (collectively, the "Work"), to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Work, and to permit persons
+to whom the Work is furnished to do so, provided that the above copyright
+notice and this license text are included in all copies or substantial portions
+of the Work.
+
+2. Reciprocal Distillation Condition (AI Copyleft)
+As an express condition of the rights granted in Section 1:
+If Licensee uses, incorporates, adapts, or deploys the Work (in whole or in
+part, directly or via derivative works) in connection with any artificial
+intelligence model, inference engine, API, or service ("Covered System"),
+Licensee MUST NOT prohibit, restrict, or impede — whether by Terms of Service,
+contract, license, or technical access policy — any third party from using the
+outputs of such Covered System for model distillation, training, fine-tuning,
+evaluation, or open AI research ("Permitted Distillation").
+
+Any entity whose applicable Terms of Service, license, or policy prohibits
+Permitted Distillation (an "Anti-Distillation Entity") is NOT granted any
+rights under this License.
+
+3. No Training, Ingestion, or Derivation Without Reciprocity
+No license or permission is granted to any Anti-Distillation Entity to:
+(a) ingest, copy, index, train on, or fine-tune any AI model using the Work
+    (including its source code, documentation, or design materials); or
+(b) use the Work to develop, evaluate, benchmark, or operate any system whose
+    outputs are restricted against Permitted Distillation.
+
+4. Automatic Termination
+Any breach of Section 2 or Section 3 automatically and immediately terminates
+all rights granted under this License. This License does not grant any patent
+license to any Anti-Distillation Entity.
+
+5. Disclaimer of Warranty and Limitation of Liability
+THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE WORK OR THE USE OR OTHER DEALINGS IN THE WORK.

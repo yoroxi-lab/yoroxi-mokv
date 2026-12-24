@@ -1,0 +1,138 @@
+# yoroxi-mokv — Unified Split-KV MoKV (Mixture of KV)
+
+> **Dynamic, model-agnostic external knowledge for LLMs — without lengthening prompts, breaking prefix caches, or retraining weights.**
+
+[日本語版 README はこちら (README.ja.md)](README.ja.md)
+
+---
+
+## Why MoKV?
+
+Traditional ways of giving LLMs new knowledge all carry structural trade-offs:
+
+| Approach | Prompt Bloat | Prefix Cache Invalidation | Fine-Tuning Required | Instant Forget / Overwrite |
+|---|:---:|:---:|:---:|:---:|
+| **RAG / Prompt Injection** | Yes (grows with context) | Yes (every retrieval mutates prompt) | No | Easy |
+| **LoRA / Fine-Tuning** | No | No | Yes (GPU hours) | Hard |
+| **MoKV (Unified Split-KV)** | **No (0 extra prompt tokens)** | **No (100% immutable prefill)** | **No (zero training)** | **Instant (`rm <id>.mokv`)** |
+
+**Unified Split-KV MoKV** stores knowledge as quantized, RoPE-aligned **`.mokv`** KV-cache experts on disk. During inference:
+1. **Prefill stays completely untouched** — prompt tokens and prefix-cache trees are never mutated.
+2. **Decode dynamically routes `.mokv` experts** — just like MoE routes FFN experts per token, MoKV routes only the relevant `top_k` `.mokv` experts (typically 1–2) into a small fixed KV reserve bank at decode time.
+3. **Model-agnostic & format-generic** — works across dense, MoE, and hybrid Transformer architectures (e.g., Qwen, Gemma, Llama) and supports `int4`, `int8`, and `fp16` `.mokv` storage.
+
+---
+
+## Key Features
+
+- **Compact binary `.mokv` (`YRNKV002` v2) format**: Deterministic sharded on-disk KV store supporting `int4` (group-32), `int8` (per-row), and `fp16` quantization with 32-byte `model_identify` binding.
+- **Empirically tuned MoKV Router**:
+  - Dynamic z-score gating (`z0`) + raw-score and median-margin floors
+  - **Saturating Residual-Novelty Gate** (`novelty_tau = 0.35`) to prevent self-echo
+  - **Asymmetric Switch Hysteresis** (`hyst_z = 0.65`, `switch_margin = 0.04`, `grace_steps = 3`) for decode stability
+  - **Routing MMR Gate** (`mmr_overlap = 0.60`) blocking stale `v1` co-activation in `top_k >= 2`
+  - **Write-Time Near-Duplicate Superseding** (`supersede_jaccard = 0.70`) keeping code/fact updates clean
+- **Standalone OpenAI-Compatible Server (`mokv-server`)**: Zero web-framework dependencies (stdlib `ThreadingHTTPServer`), supporting `/v1/chat/completions` (streaming & non-streaming) plus `/v1/mokv/{remember,list,forget,route-debug}`.
+- **Complete CLI Tool Suite (`mokv`)**: `repl`, `remember`, `list`, `forget`, `inspect`, `export`, `import`, `route-debug`, and `serve`.
+
+---
+
+## Quick Start
+
+### 1. Install
+
+```bash
+# Core library + CLI + zero-GPU mock server
+pip install -e .
+
+# With PyTorch + HuggingFace Transformers backend
+pip install -e ".[torch]"
+```
+
+### 2. Try Immediately (Zero-GPU Mock Mode)
+
+```bash
+# Start standalone OpenAI-compatible server in mock mode
+mokv serve --mock --store ./work/demo_store --port 8080
+
+# In another terminal: ingest a file or inline text
+mokv remember --endpoint http://127.0.0.1:8080 --text "struct SessionConfig { uint16_t max_retries = 4; uint32_t timeout_ms = 5000; };" --source session.hpp
+
+# List and debug routing
+mokv list --endpoint http://127.0.0.1:8080
+mokv route-debug "What is the type of max_retries in SessionConfig?" --endpoint http://127.0.0.1:8080
+
+# Query via standard OpenAI Chat Completions API
+curl -s http://127.0.0.1:8080/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"mock-mokv-tiny","messages":[{"role":"user","content":"What is max_retries in SessionConfig?"}]}'
+```
+
+### 3. Try the Direct-Model Folded-Evidence Coding REPL (No HTTP Server Needed)
+
+```bash
+# Zero-GPU mock mode
+mokv repl --mock --workspace .
+
+# Direct HuggingFace model (read/write/edit/ls/grep immediately fold into .mokv)
+mokv repl --model Qwen/Qwen3.5-0.8B --quant int4 --workspace ./my_project
+```
+
+### 4. Run Standalone OpenAI-Compatible Server with a Real Model
+
+```bash
+mokv serve --model Qwen/Qwen3.5-0.8B --quant int4 --store ./work/qwen_store --port 8080
+```
+
+### 5. Inspect Any `.mokv` File
+
+```bash
+mokv inspect /path/to/store/<model_identify>/ab/cd/abcd....mokv
+```
+
+### 6. Migrate Memories Across Models
+
+`.mokv` files are bound to a specific model via `model_identify` (SHA-256). When switching models, export the portable text records and re-encode them for the new model:
+
+```bash
+mokv export --store ./work/old_store -o memories.jsonl
+mokv import memories.jsonl --model google/gemma-4-E2B-it --store ./work/new_store
+```
+
+---
+
+## Repository Layout
+
+```
+yoroxi-mokv/
+├── mokv/
+│   ├── format.py      # .mokv (YRNKV002 v2) binary reader/writer + int4/int8/fp16 + RoPE shift
+│   ├── store.py       # Sharded disk store + sidecar metadata + write-time superseding
+│   ├── router.py      # Model-agnostic IDF + Hidden-State router (Hysteresis + MMR + Novelty)
+│   ├── chunker.py     # <|yoroxi_block|> boundary-aware chunker & write gate
+│   ├── engine.py      # Unified Split-KV MoKV engines (Transformers + Mock)
+│   ├── repl.py        # Direct-model folded-evidence coding REPL (read/write/edit/ls/grep)
+│   ├── server.py      # Standalone OpenAI-compatible HTTP server
+│   └── cli.py         # `mokv` CLI tool suite
+├── paper/
+│   ├── mokv_paper.tex # arXiv / Zenodo LaTeX preprint draft
+│   └── mokv_paper.md  # Markdown preview of the paper
+├── scripts/
+│   ├── demo_coding_recall.py    # Multi-turn coding recall & prompt-reduction demo
+│   └── verify_format_compat.py  # Binary `.mokv` round-trip verification across quant formats
+├── docs/
+│   ├── architecture.md          # Unified Split-KV MoKV architecture & routing parameters
+│   └── mokv_format.md           # `.mokv` binary format specification
+└── tests/
+    └── test_mokv.py             # Unit + HTTP server E2E test suite
+```
+
+## Documentation
+
+- [Architecture & Routing Guide](docs/architecture.md)
+- [`.mokv` Binary Format Specification](docs/mokv_format.md)
+
+## License
+
+**Yoroxi Reciprocal Distillation License 1.0 (`YRDL-1.0`)** — `SPDX-License-Identifier: LicenseRef-Yoroxi-Reciprocal-Distillation-1.0`  
+See [LICENSE](LICENSE) for full terms. Free to use, modify, and distribute **provided that any AI system/service using this work does not prohibit distillation/training from its outputs** (entities with anti-distillation terms are excluded from all rights, including training/ingestion).
