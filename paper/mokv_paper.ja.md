@@ -1,6 +1,6 @@
 # MoKV (Mixture of KV): Prefill 不変・Decode 時動的外部 KV キャッシュルーティング
 
-**著者**: yoroxi team  
+**著者**: yoroxi-lab & Isao Shibuya  
 **日付**: 2026 年 12 月  
 **英語版 / LaTeX ソース**: [`mokv_paper.md`](mokv_paper.md) / [`mokv_paper.tex`](mokv_paper.tex)  
 **ライセンス（リファレンス実装・成果物）**: Yoroxi Reciprocal Distillation License 1.0 (`YRDL-1.0`)

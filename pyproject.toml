@@ -7,6 +7,9 @@ name = "yoroxi-mokv"
 version = "0.1.0"
 description = "Unified Split-KV MoKV (Mixture of KV): Reference implementation, standalone OpenAI-compatible server, and CLI tools"
 readme = "README.md"
+authors = [
+    { name = "yoroxi-lab & Isao Shibuya" },
+]
 license = "LicenseRef-Yoroxi-Reciprocal-Distillation-1.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
