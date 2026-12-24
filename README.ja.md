@@ -1,0 +1,98 @@
+# yoroxi-mokv — Unified Split-KV MoKV (Mixture of KV)
+
+> **プロンプトを長くせず、Prefix Cache を壊さず、事前学習や LoRA も不要。Decode 時に動的に知識を呼び出す純粋な MoKV リファレンス実装＋簡易 OpenAI 互換サーバー＋CLI ツール群。**
+
+[English README](README.md)
+
+---
+
+## MoKV の特徴
+
+| 方式 | プロンプト肥大化 | Prefix Cache 破壊 | 学習 / アダプター | 即時忘却・上書き |
+|---|:---:|:---:|:---:|:---:|
+| **RAG / プロンプト挿入** | あり（知識量に比例） | あり（毎回プロンプト変化） | 不要 | 容易 |
+| **LoRA / 追加学習** | なし | なし | 必要 | 困難 |
+| **MoKV (Unified Split-KV)** | **なし（0 トークン増）** | **なし（Prefill 完全不変）** | **不要** | **即時（`.mokv` 削除のみ）** |
+
+- **Prefill に一切介入しない**: 既存の Prefix Cache 再利用ロジックに悪影響を与えません。
+- **モデル非依存 & 量子化汎用**: Dense / MoE / Hybrid 構造を問わず動作し、`int4` / `int8` / `fp16` の `.mokv` 保存に対応します。
+- **スケールしても定数コスト**: 記憶が増えても Decode 時に読み込むのは Router が選んだ `top_k` 個（既定 1〜2 個）の `.mokv` のみです。
+- **コンパクトな `.mokv`（`YRNKV002` v2）バイナリ形式**: `int4` / `int8` / `fp16` 量子化および 32 バイト `model_identify` バインドを備えたシャード永続化フォーマット。
+
+---
+
+## クイックスタート
+
+```bash
+# インストール（コア + CLI + モックサーバー）
+pip install -e .
+
+# PyTorch + HuggingFace Transformers 実モデル対応
+pip install -e ".[torch]"
+```
+
+### 1. 体験用 REPL ハーネス（モデル直結・サーバー不要）
+
+`read` / `write(edit)` / `ls` / `grep` の結果を即座に `.mokv` へ折り畳み、プロンプトには `file_id`・ファイル名・更新日時＋直近数ターンだけを残して会話できます。
+
+```bash
+# GPU なしのモック体験
+mokv repl --mock --workspace .
+
+# 実モデル直結（OpenAI API サーバー不要）
+mokv repl --model Qwen/Qwen3.5-0.8B --quant int4 --workspace ./my_project
+```
+
+### 2. 簡易 OpenAI API 互換サーバーの起動
+
+```bash
+# GPU なしのモック動作テスト
+mokv serve --mock --store ./work/demo_store --port 8080
+
+# 実モデル（HuggingFace）での起動
+mokv serve --model Qwen/Qwen3.5-0.8B --quant int4 --store ./work/qwen_store --port 8080
+```
+
+### 3. CLI ツールの使い方
+
+```bash
+# ファイルやディレクトリを .mokv 記憶化（ローカルまたはリモートサーバー）
+mokv remember ./src --endpoint http://127.0.0.1:8080 --namespace project_a
+
+# 記憶の一覧表示
+mokv list --store ./work/demo_store
+
+# .mokv ファイルの詳細確認
+mokv inspect /path/to/abcd....mokv
+
+# ルーティング判定（IDF / Z値 / MMR 除外 / Hysteresis）の可視化
+mokv route-debug "SessionConfig の max_retries の型は？" --store ./work/demo_store
+
+# 記憶の完全削除（Exact Unlearning）
+mokv forget <mem_id> --store ./work/demo_store
+
+# モデル切替時のエクスポート＆再インポート
+mokv export --store ./work/old_store -o memories.jsonl
+mokv import memories.jsonl --model google/gemma-4-E2B-it --store ./work/new_store
+```
+
+### 4. デモ & テスト実行
+
+```bash
+python scripts/demo_coding_recall.py
+python scripts/verify_format_compat.py
+pytest
+```
+
+---
+
+## ドキュメント
+
+- [アーキテクチャとルーティング設計 (docs/architecture.md)](docs/architecture.md)
+- [`.mokv` バイナリフォーマット仕様 (docs/mokv_format.md)](docs/mokv_format.md)
+- [論文ドラフト (paper/mokv_paper.md)](paper/mokv_paper.md)
+
+## ライセンス
+
+**Yoroxi Reciprocal Distillation License 1.0 (`YRDL-1.0`)** — `SPDX-License-Identifier: LicenseRef-Yoroxi-Reciprocal-Distillation-1.0`  
+詳細は [LICENSE](LICENSE) を参照してください。本技術を使用したモデルの出力に対する蒸留・研究利用を禁止しない限り、個人・研究機関・企業を問わず無償で利用・改変・再配布できます（蒸留禁止規約を持つ事業者は学習・取り込みを含む一切の許諾対象外です）。

@@ -1,0 +1,156 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{geometry}
+\geometry{margin=1in}
+
+\title{\textbf{MoKV (Mixture of KV): Prefill-Immutable, Decode-Time Dynamic External KV-Cache Routing for Large Language Models}}
+
+\author{yoroxi team}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Equipping Large Language Models (LLMs) with dynamic external knowledge typically forces a trade-off between prompt-injection Retrieval-Augmented Generation (RAG)---which bloats context length, degrades long-context attention, and invalidates prefix caches---and parameter adaptation (LoRA/fine-tuning), which requires costly training and impedes instant forgetting. Prior KV-cache reuse methods (e.g., Prompt Cache, TurboRAG, CacheBlend) mitigate prefill compute but still bind retrieved KV chunks statically at \emph{prefill} time. We introduce \textbf{MoKV (Mixture of KV)}, a model-agnostic, training-free external memory architecture that leaves prefill completely untouched and instead dynamically routes quantized external KV-cache experts (\texttt{.mokv} files) during \emph{decode}, analogous to Mixture-of-Experts (MoE) routing for FFN layers. To make decode-time dynamic KV switching reliable without per-model tuning, we present four lightweight, model-agnostic controls: (1) a \emph{Saturating Residual-Novelty Gate} suppressing self-echo from open prompts, (2) \emph{Asymmetric Switch Hysteresis} with an empty-step grace period preventing expert dropout during code generation, (3) a \emph{Routing MMR Gate} exploiting an empirically observed $+0.54$ IDF-overlap separation to block stale version co-activation ($100\% \rightarrow 0\%$) under $\mathrm{top\_k} \ge 2$, and (4) \emph{Write-Time Near-Duplicate Superseding}. Across dense, hybrid, and MoE models (Qwen3.5-0.8B, Gemma-4-E2B, and Qwen4-35B-A3B on a production C++ inference server), MoKV achieves $100\%$ multi-turn coding recall ($3/3$) with $\approx 89\%$ prompt token reduction ($1{,}261 \rightarrow 133\text{--}138$ tokens) and $0\%$ leakage on unrelated turns, while keeping prefix caches $100\%$ intact.
+\end{abstract}
+
+\section{Introduction}
+Long-horizon coding agents and interactive assistants repeatedly reference large repositories, specifications, and evolving facts across many turns. Injecting retrieved documents into the prompt (standard RAG) creates three systemic bottlenecks:
+\begin{enumerate}
+    \item \textbf{Prefix Cache Invalidation}: Mutating prompt prefixes between turns invalidates tree/prefix KV caches, forcing expensive full prefills.
+    \item \textbf{Prompt Bloat and Attention Dilution}: Context length grows with retrieved knowledge, increasing time-to-first-token (TTFT) and degrading recall accuracy.
+    \item \textbf{Static Turn-Level Binding}: Retrieval happens once before generation begins and cannot adapt as the model shifts topics mid-response.
+\end{enumerate}
+
+Conversely, fine-tuning and LoRA adapters avoid prompt bloat but require gradient optimization and cannot support instant, exact unlearning or real-time file overwrites.
+
+We propose \textbf{MoKV (Mixture of KV)}, which treats external knowledge blocks as quantized, on-disk KV-cache experts (\texttt{.mokv} files) that are dynamically routed into a fixed-capacity KV reserve bank \emph{during decode}. Because prefill never sees external memory, existing prefix-cache trees remain $100\%$ unaffected, and inference cost remains constant with respect to total knowledge bank size $N$.
+
+\section{MoKV Architecture}
+\subsection{Prefill-Immutable Split-KV Execution}
+Given an input prompt $P = (x_1, \dots, x_L)$, the engine executes an unmodified prefill to obtain an immutable prompt KV cache $\mathcal{K}_P, \mathcal{V}_P$. External memory blocks $E_1, \dots, E_N$ are stored on disk as quantized KV tensors (\texttt{int4}, \texttt{int8}, or \texttt{fp16}) in a model-namespaced sharded store (\texttt{YRNKV002} v2 format), bound to the originating model via a 32-byte SHA-256 \texttt{model\_identify} digest covering model family, weights, KV layer layout, and quantization format.
+
+At decode step $t$, a lightweight router inspects a rolling token window $W$ (default $W = 16$) and selects at most $\mathrm{top\_k}$ active experts $S_t \subseteq \{1,\dots,N\}$ ($|S_t| \le \mathrm{top\_k}$). The selected \texttt{.mokv} experts are loaded (with an in-memory LRU cache) into a fixed-capacity reserve bank (default $1{,}024$ token slots). To align each expert's keys with the active sequence without recomputing attention, MoKV applies an exact orthogonal Rotary Position Embedding (RoPE) shift:
+\begin{equation}
+    R(p + \Delta) = R(\Delta)\, R(p),
+\end{equation}
+supporting both full and partial RoPE dimensions. Attention at decode step $t$ attends over the concatenation of the immutable prompt KV and the active reserve slots. When $S_{t+1} \neq S_t$, only the reserve slots are swapped; $\mathcal{K}_P, \mathcal{V}_P$ is never modified.
+
+\subsection{Quantization Generality and Portability}
+MoKV is agnostic to both model architecture (dense, GQA, hybrid attention, and MoE) and KV quantization format (\texttt{int4} group-32, \texttt{int8} per-row, and \texttt{fp16}). Each \texttt{.mokv} file may be accompanied by lightweight UTF-8 sidecar metadata enabling lossless export and re-encoding when migrating to a new base model, as well as exact unlearning via file deletion.
+
+\section{Model-Agnostic Decode-Time Routing Controls}
+Naive similarity routing at decode time suffers from four failure modes: false triggers on unrelated turns, self-echo when information is already visible in the open prompt, expert dropout on generic syntax tokens, and stale-version pollution when $\mathrm{top\_k} \ge 2$. MoKV resolves all four with model-agnostic defaults:
+
+\begin{enumerate}
+    \item \textbf{Dynamic Z-Score Gate \& Score Floors}: Candidate scores are standardized across the bank and gated by an adaptive threshold $z_0 = \mathrm{clip}(0.50 + 0.60\sqrt{2\ln(\max(2,N))}, 1.35, 2.45)$, paired with an absolute raw-score floor ($\mathrm{min\_raw} = 0.14$) and median margin ($\mathrm{min\_margin} = 0.03$).
+    \item \textbf{Saturating Residual-Novelty Gate}: Let $U_P$ be the token set present in the open prompt. For each expert $e$, we compute its IDF-weighted novel token ratio $\nu(e) = \sum_{u \in e \setminus U_P} \mathrm{idf}(u) / \sum_{u \in e} \mathrm{idf}(u)$ and scale its raw score by $\min(1, \nu(e)/\tau)$ ($\tau = 0.35$). Experts already echoed in the prompt are smoothly suppressed while closed/unseen facts remain active.
+    \item \textbf{Asymmetric Switch Hysteresis \& Grace Period}: Entry from the empty set $\emptyset$ incurs no extra penalty, whereas switching away from an active expert requires beating it by $\mathrm{switch\_margin} = 0.04$ while active experts receive a stickiness bonus $\mathrm{hyst\_z} = 0.65$. An empty-step grace period ($\mathrm{grace\_steps} = 3$) preserves hysteresis across brief syntax/filler dips.
+    \item \textbf{Routing MMR Gate \& Write-Time Superseding}: When selecting multiple experts ($\mathrm{top\_k} \ge 2$), any candidate whose symmetric max-IDF overlap with an already-selected expert meets or exceeds $\mathrm{mmr\_overlap} = 0.60$ is blocked. Combined with a chronological tie-breaker ($\mathrm{time\_bonus} = 0.04$) and write-time near-duplicate superseding ($\mathrm{supersede\_jaccard} = 0.70$), updated facts ($v_2$) cleanly replace stale versions ($v_1$) without harming cross-file composition.
+\end{enumerate}
+
+\section{Experiments}
+We evaluate MoKV across three distinct model families: \textbf{Qwen3.5-0.8B}, \textbf{Gemma-4-E2B}, and \textbf{Qwen4-35B-A3B} (\texttt{q4kxl-ple}, \texttt{K8V4} KV cache) running on a standalone C++ inference server without any external KV eviction engine.
+
+\subsection{Asymmetric Switch Hysteresis}
+Table~\ref{tab:hyst} summarizes coding-generation drift and multi-fact recall with Asymmetric Switch Hysteresis ($\mathrm{hyst\_z}=0.65, \mathrm{switch\_margin}=0.04, \mathrm{grace\_steps}=3$).
+
+\begin{table}[h]
+\centering
+\caption{Effect of Asymmetric Switch Hysteresis on coding drift and recall.}
+\label{tab:hyst}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Model} & \textbf{Coding Drift Delta} & \textbf{Suite 2 Recall (No Regression)} \\
+\midrule
+Qwen3.5-0.8B & $-5.0\text{ pt}$ & $8/9$ \\
+Gemma-4-E2B  & $+1.4\text{ pt}$ & $7/9$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Bank Scaling, Overwrite, Cross-File Composition, and MMR Gate}
+On a 15-expert bank containing version overwrites ($v_1 \rightarrow v_2$), 5-chunk large-file splits, and homonymous namespaces (\texttt{net::Config} vs.\ \texttt{storage::Config}), MoKV achieves $2/2$ overwrite recall ($\mathrm{time\_bonus}=0.04$), $2/2$ split-file recall, and recovers homonymous headers via $\mathrm{top\_k}=2$.
+
+When $\mathrm{top\_k}=2$ is enabled, naive top-2 selection co-activates stale $v_1$ alongside $v_2$ ($100\%$ stale co-activation). Measuring symmetric max-IDF overlap reveals a $+0.54$ model-agnostic separation gap:
+\begin{itemize}
+    \item Same-definition updates ($v_1 \leftrightarrow v_2$): $0.900\text{--}0.908$
+    \item Distinct 2-file cross-header pairs: $0.288\text{--}0.370$
+\end{itemize}
+Applying the Routing MMR Gate at $\mathrm{mmr\_overlap}=0.60$ reduces stale co-activation from $\mathbf{100\% \rightarrow 0\%}$ across both Qwen3.5-0.8B and Gemma-4-E2B while preserving $2/2$ cross-file routing.
+
+\subsection{Production C++ Server 12-Turn End-to-End Evaluation}
+We evaluated a 12-turn coding session on \textbf{Qwen4-35B-A3B} (\texttt{q4kxl-ple}, \texttt{K8V4}, standalone reserve bank $1{,}024$ slots, $\mathrm{top\_k}=2$, $\mathrm{mmr\_overlap}=0.60$) where headers are harvested automatically from earlier turns and then omitted from later prompts (Table~\ref{tab:e2e}).
+
+\begin{table}[h]
+\centering
+\caption{12-turn live C++ server E2E results on Qwen4-35B-A3B (GPU0).}
+\label{tab:e2e}
+\begin{tabular}{lc}
+\toprule
+\textbf{Metric} & \textbf{Measured Result} \\
+\midrule
+Intact block auto-harvest (system-wrapper pollution) & $18/18$ ($0$ polluted) \\
+MoKV recall (single struct, 2-file cross-header, $v_2$ overwrite) & $\mathbf{3/3\ (100\%)}$ \\
+Baseline recall (\texttt{mode=off}) & $0/2\ (0\%)$ \\
+Prompt token reduction & $\mathbf{\approx 89\%}$ ($1{,}261 \rightarrow 133\text{--}138$) \\
+Unrelated-turn leakage & $\mathbf{0\%}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Folded-Evidence C++20 Code Generation}
+To test whether an agent can write compilable new code when prompts contain \emph{only} compact evidence metadata (\texttt{file}, \texttt{file\_id}, \texttt{updated\_at}---zero source bodies and no mention of MoKV), we stored 8 C++20 headers (including an updated $v_2$ header and 4 distractors) as \texttt{.mokv} experts and evaluated generated functions via \texttt{g++ -std=c++20} compilation and runtime unit tests on \textbf{Qwen4-35B-A3B} (Table~\ref{tab:exp46}).
+
+\begin{table}[h]
+\centering
+\caption{Folded-evidence C++20 code generation graded by \texttt{g++ -std=c++20} and unit tests.}
+\label{tab:exp46}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Condition} & \textbf{Prompt Tokens} & \textbf{Single Header} & \textbf{$v_2$ Update} & \textbf{Compile+Test} \\
+\midrule
+\texttt{mokv\_off} (folded only) & $472\text{--}480$ & FAIL (hallucinated) & FAIL ($128$ vs $256$) & $0/3\ (0\%)$ \\
+\texttt{mokv\_on} (folded + \texttt{.mokv}) & $472\text{--}480$ ($-45.8\%$) & \textbf{PASS} (\texttt{exit=0}) & \textbf{PASS} ($256/4096$) & $\mathbf{2/3\ (66.7\%)}$ \\
+\texttt{full\_prompt} (upper bound) & $873\text{--}881$ & PASS & PASS & $3/3\ (100\%)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Limitations}
+Because KV tensors encode model-specific attention representations, \texttt{.mokv} files are strictly bound to their originating model (\texttt{model\_identify}); upgrading models requires re-encoding from exported text records. Additionally, when active experts exceed the reserve slot budget (\texttt{kv\_capacity}), truncation occurs (observed as a sharp recall cliff below $64$ slots in 2-file composition). Sizing \texttt{kv\_capacity} to at least $512\text{--}1{,}024$ slots avoids truncation in practice.
+
+\section{Open Science \& Reciprocal Distillation Statement}
+Modern AI systems are built upon the collective, open knowledge of humanity and open-source software communities. We reject asymmetric practices in which closed commercial AI providers train on public data and open research while prohibiting third parties from distilling, evaluating, or training on the outputs of their own models.
+
+To express a clear commitment to reciprocal openness, the reference implementation, standalone OpenAI-compatible server, CLI tools, and binary format specifications of \textbf{MoKV} (\texttt{yoroxi-mokv}) are released under the \textbf{Yoroxi Reciprocal Distillation License 1.0 (YRDL-1.0)} (\texttt{LicenseRef-Yoroxi-Reciprocal-Distillation-1.0}). The work is free of charge for any individual, researcher, or organization that does not prohibit distillation or research use of its covered system outputs; entities enforcing anti-distillation terms are explicitly excluded from all rights under the license.
+
+\begin{thebibliography}{9}
+\bibitem{su2024roformer}
+J. Su, M. Ahmed, Y. Lu, S. Pan, W. Bo, and Y. Liu,
+``RoFormer: Enhanced Transformer with Rotary Position Embedding,''
+\emph{Neurocomputing}, vol. 568, 2024.
+
+\bibitem{gim2024prompt}
+I. Gim, G. Chen, S.-s. Lee, N. Sarda, A. Khandelwal, and L. Zhong,
+``Prompt Cache: Modular Attention Reuse for Low-Latency Inference,''
+\emph{MLSys}, 2024.
+
+\bibitem{yao2025cacheblend}
+J. Yao, H. Li, Y. Liu, S. Ray, Y. Cheng, Q. Zhang, K. Du, S. Lu, and J. Jiang,
+``CacheBlend: Fast Large Language Model Serving for RAG with Cached Knowledge Fusion,''
+\emph{EuroSys}, 2025.
+
+\bibitem{lu2024turborag}
+S. Lu et al.,
+``TurboRAG: Accelerating Retrieval-Augmented Generation with Precomputed KV Caches for Chunked Text,''
+\emph{arXiv:2410.07590}, 2024.
+\end{thebibliography}
+
+\end{document}
