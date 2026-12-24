@@ -281,6 +281,71 @@ class TestMoKV(unittest.TestCase):
             self.assertEqual(len(harness.recent_turns), 1)
             self.assertTrue(any(e.kind == "turn" for e in harness.evidence))
 
+    def test_content_token_filter_and_windowed_routing(self) -> None:
+        from mokv.router import is_content_token
+
+        # English & Japanese content-token rules (exp69-exp72)
+        self.assertTrue(is_content_token("VEX_PULL"))
+        self.assertTrue(is_content_token("プロトコル"))
+        self.assertTrue(is_content_token("書込"))
+        self.assertTrue(is_content_token("ひらがな"))
+        self.assertFalse(is_content_token(":"))
+        self.assertFalse(is_content_token("42"))
+        self.assertFalse(is_content_token("the"))
+        self.assertFalse(is_content_token("の"))
+        self.assertFalse(is_content_token("は"))
+        self.assertFalse(is_content_token("です"))
+
+        # Long-turn windowed max-pool with token_decoder & min_hits=3
+        vocab = {
+            1: "Zorax", 2: "VEX_PULL", 3: "sensor", 4: "register", 5: "slot",
+            6: "KORA_SET", 7: "calibration", 8: "offset",
+            9: "NUL_SWEEP", 10: "volatile", 11: "buffer",
+            12: "MIRA_SEAL", 13: "staged", 14: "batch",
+            20: ":", 21: "=", 22: "123", 23: "the", 24: "worker", 25: "disk",
+            26: "queue", 27: "cpu", 28: "mem", 29: "host",
+        }
+        router = MoKVRouter(
+            MoKVRouterConfig(top_k=1, min_raw=0.25, min_hits=3, step0_window=6, step0_stride=2),
+            token_decoder=lambda tid: vocab.get(tid, f"tok{tid}"),
+        )
+        router.add_expert("e1", [1, 2, 3, 4, 5], namespace="ns")
+        router.add_expert("e2", [1, 6, 7, 8, 5], namespace="ns")
+        router.add_expert("e3", [1, 9, 10, 11], namespace="ns")
+        router.add_expert("e4", [1, 12, 13, 14], namespace="ns")
+
+        # Question at TOP followed by long unrelated log -> must still route e1!
+        long_q = [1, 3, 4, 5, 2] + [20, 21, 22, 24, 25, 26, 27, 28, 29] * 6
+        dec = router.route(long_q, namespace="ns", is_step0=True)
+        self.assertEqual(dec.selected_ids, ["e1"])
+
+        # Unrelated log only (even with punctuation/digits) -> must abstain!
+        neg_q = [20, 21, 22, 24, 25, 26, 27, 28, 29] * 6
+        dec_neg = router.route(neg_q, namespace="ns", is_step0=True)
+        self.assertTrue(dec_neg.abstained)
+
+    def test_atomic_parent_source_upsert(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            eng = MockMoKVEngine(store_dir=Path(tmp) / "src_store")
+            # Remember v1 with source="sensor_bus.hpp" across 2 chunks
+            r1 = eng.remember(
+                "struct FrameV1 { int scaled_delta_milli; };\n\n<|mokv_block|>\n\nenum BusV1 { kThermalLock };",
+                namespace="proj_a",
+                source="sensor_bus.hpp",
+                chunk=True,
+            )
+            self.assertGreaterEqual(len(r1.stored_ids), 1)
+            # Update to completely rewritten v2 (1 chunk) under same source -> ZERO zombie v1 chunks!
+            r2 = eng.remember(
+                "struct FrameV2 { int delta_micro_units; };",
+                namespace="proj_a",
+                source="sensor_bus.hpp",
+                chunk=False,
+            )
+            self.assertEqual(len(r2.stored_ids), 1)
+            remaining = eng.store.list_ids(namespace="proj_a")
+            self.assertEqual(remaining, r2.stored_ids)
+
 
 if __name__ == "__main__":
     unittest.main()

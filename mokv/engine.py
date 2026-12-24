@@ -67,7 +67,10 @@ class BaseMoKVEngine:
         self.kv_capacity = kv_capacity
         self.chunk_config = chunk_config or ChunkConfig()
         self.store = ShardedMoKVStore(store_dir, model_identify)
-        self.router = MoKVRouter(router_config or MoKVRouterConfig())
+        self.router = MoKVRouter(
+            router_config or MoKVRouterConfig(),
+            token_decoder=getattr(self, "_token_decoder", None),
+        )
         self._lru: OrderedDict[str, MemorySnapshot] = OrderedDict()
         self._lru_cap = max(1, lru_cache_size)
         self.reload_index()
@@ -175,6 +178,18 @@ class BaseMoKVEngine:
                 self._lru.popitem(last=False)
             stored_ids.append(mem_id)
             total_bytes += nbytes
+
+        # Atomic parent-source upsert: retire any stale chunks for the same (namespace, source)
+        if source and stored_ids:
+            stale_src = self.store.remove_by_source(
+                namespace=namespace,
+                source=source,
+                exclude_ids=set(stored_ids),
+            )
+            for rec in stale_src:
+                self.router.remove_expert(rec.mem_id)
+                self._lru.pop(rec.mem_id, None)
+            all_superseded.extend(stale_src)
 
         return RememberResult(
             stored_ids=stored_ids,
@@ -442,16 +457,39 @@ class TransformersMoKVEngine(BaseMoKVEngine):
             0, np.zeros(head_dim // 2, dtype=np.float64)
         )
         self._eos_ids = self._extract_eos_ids()
+        self._turn_header, self._turn_header_ids = self._derive_turn_header()
+        self._token_decoder = lambda tid: self.tokenizer.decode([tid], skip_special_tokens=True)
+        self._max_tail_window = 512
+
+        effective_router_cfg = router_config or MoKVRouterConfig(min_raw=0.25)
 
         super().__init__(
             model_name=str(model_id_or_path),
             model_identify=model_identify,
             store_dir=store_dir,
             quant_format=quant_format,
-            router_config=router_config,
+            router_config=effective_router_cfg,
             supersede_jaccard=supersede_jaccard,
             kv_capacity=kv_capacity,
         )
+
+    def _derive_turn_header(self) -> tuple[str, list[int]]:
+        """Derive canonical user-turn header automatically from chat_template (exp56/exp59/exp61)."""
+        if getattr(self.tokenizer, "chat_template", None):
+            marker = "__MOKV_ANCHOR__"
+            rendered = self.tokenizer.apply_chat_template(
+                [{"role": "user", "content": marker}],
+                tokenize=False,
+                add_generation_prompt=False,
+            )
+            if marker in rendered:
+                hdr = rendered[: rendered.index(marker)]
+                ids = list(self.tokenizer.encode(hdr, add_special_tokens=False))
+                return hdr, ids
+        bos = getattr(self.tokenizer, "bos_token", None) or ""
+        if bos:
+            return bos, list(self.tokenizer.encode(bos, add_special_tokens=False))
+        return "", []
 
     def _extract_per_layer_inv_freqs(
         self, cfg: Any, n_layers: int, layer_types: list[str], head_dim: int
@@ -539,10 +577,17 @@ class TransformersMoKVEngine(BaseMoKVEngine):
     def encode_snapshot(
         self, text: str, token_ids: Sequence[int]
     ) -> MemorySnapshot:
+        """Encode `.mokv` KV conditioned on the auto-derived turn header, then slice header off."""
         torch = self._torch
-        ids = torch.tensor([list(token_ids)], dtype=torch.long, device=self._device)
+        hdr_ids = self._turn_header_ids
+        h_len = len(hdr_ids)
+        body_ids = list(token_ids)
+        full_ids = hdr_ids + body_ids
+        ids = torch.tensor([full_ids], dtype=torch.long, device=self._device)
         with torch.no_grad():
-            embeds = self.model.get_input_embeddings()(ids)[0].float().cpu().numpy()
+            embeds = self.model.get_input_embeddings()(
+                torch.tensor([body_ids], dtype=torch.long, device=self._device)
+            )[0].float().cpu().numpy()
             out = self.model(input_ids=ids, use_cache=True)
             pkv = out.past_key_values
 
@@ -550,36 +595,42 @@ class TransformersMoKVEngine(BaseMoKVEngine):
         for lid, k_t, v_t in self._iter_cache_layers(pkv):
             if k_t is None or v_t is None or lid not in self._kv_layer_set:
                 continue
-            k_np = k_t[0].float().cpu().numpy()  # [n_kv_heads, seq_len, head_dim]
-            v_np = v_t[0].float().cpu().numpy()
+            k_np = k_t[0, :, h_len:, :].float().cpu().numpy()  # [n_kv_heads, seq_len, head_dim]
+            v_np = v_t[0, :, h_len:, :].float().cpu().numpy()
             layers.append(MemoryLayerKV(layer_id=lid, k=k_np, v=v_np))
 
         return MemorySnapshot(
             model_identify=self.model_identify,
             quant_format=self.quant_format,
-            seq_len=len(token_ids),
+            seq_len=len(body_ids),
             key_matrix=embeds,
             kv_layers=layers,
         )
 
-    def _build_split_cache(
+    def _build_turn_cache(
         self,
-        prompt_kv: list[tuple[Any, Any]],
+        prefix_kv: list[tuple[Any, Any]],
         selected_ids: Sequence[str],
-        prompt_len: int,
+        prefix_len: int,
     ) -> tuple[Any, int]:
-        """Compose immutable prompt KV + shifted selected `.mokv` KV into a DynamicCache."""
+        """Compose cached prefix KV + turn-interior RoPE-shifted `.mokv` KV in a model-aware DynamicCache."""
         from transformers.cache_utils import DynamicCache
 
         torch = self._torch
-        cache = DynamicCache()
+        try:
+            cache = DynamicCache(config=self.model.config)
+        except TypeError:
+            cache = DynamicCache()
+
         if not selected_ids:
-            for lid, (pk, pv) in enumerate(prompt_kv):
+            for lid, (pk, pv) in enumerate(prefix_kv):
                 cache.update(pk.clone(), pv.clone(), lid)
+                if hasattr(cache, "layers") and lid < len(cache.layers):
+                    if hasattr(cache.layers[lid], "cumulative_length"):
+                        cache.layers[lid].cumulative_length = prefix_len
             return cache, 0
 
         snaps = [self._get_snapshot(mid) for mid in selected_ids]
-        # Respect kv_capacity budget across selected experts
         budget = self.kv_capacity
         mem_slices: list[tuple[MemorySnapshot, int]] = []
         total_mem = 0
@@ -595,60 +646,44 @@ class TransformersMoKVEngine(BaseMoKVEngine):
             mem_slices.append((snap, take))
             total_mem += take
 
+        h_len = len(self._turn_header_ids)
         layer_maps = [{l.layer_id: l for l in snap.kv_layers} for snap, _ in mem_slices]
-        for lid, (pk, pv) in enumerate(prompt_kv):
+        for lid, (pk, pv) in enumerate(prefix_kv):
             inv_f = self._layer_inv_freqs.get(lid, self._inv_freq)
-            k_parts = []
-            v_parts = []
-            cur_off = 0
+            cache.update(pk.clone(), pv.clone(), lid)
+            if hasattr(cache, "layers") and lid < len(cache.layers):
+                if hasattr(cache.layers[lid], "cumulative_length"):
+                    cache.layers[lid].cumulative_length = prefix_len
+
+            cur_pos = prefix_len
             for (snap, take), lmap in zip(mem_slices, layer_maps):
                 layer = lmap.get(lid)
                 if layer is None:
-                    k_parts.append(
-                        torch.zeros(
-                            (1, pk.shape[1], take, pk.shape[3]),
-                            device=pk.device,
-                            dtype=pk.dtype,
-                        )
+                    mk = torch.zeros(
+                        (1, pk.shape[1], take, pk.shape[3]),
+                        device=pk.device,
+                        dtype=pk.dtype,
                     )
-                    v_parts.append(
-                        torch.zeros(
-                            (1, pv.shape[1], take, pv.shape[3]),
-                            device=pv.device,
-                            dtype=pv.dtype,
-                        )
+                    mv = torch.zeros(
+                        (1, pv.shape[1], take, pv.shape[3]),
+                        device=pv.device,
+                        dtype=pv.dtype,
                     )
-                    cur_off += take
-                    continue
-                k_np = shift_rope_keys(layer.k[:, :take, :], cur_off, inv_f)
-                v_np = layer.v[:, :take, :]
-                k_parts.append(
-                    torch.from_numpy(k_np)
-                    .unsqueeze(0)
-                    .to(device=pk.device, dtype=pk.dtype)
-                )
-                v_parts.append(
-                    torch.from_numpy(v_np)
-                    .unsqueeze(0)
-                    .to(device=pv.device, dtype=pv.dtype)
-                )
-                cur_off += take
-
-            # Place immutable prompt AFTER memory experts at [total_mem .. total_mem + prompt_len - 1]
-            # so the assistant turn cue (<start_of_turn>model\n) stays directly before generation!
-            if total_mem > 0:
-                pk_shifted = shift_rope_keys(
-                    pk[0].float().cpu().numpy(), total_mem, inv_f
-                )
-                k_parts.append(
-                    torch.from_numpy(pk_shifted)
-                    .unsqueeze(0)
-                    .to(device=pk.device, dtype=pk.dtype)
-                )
-            else:
-                k_parts.append(pk.clone())
-            v_parts.append(pv.clone())
-            cache.update(torch.cat(k_parts, dim=2), torch.cat(v_parts, dim=2), lid)
+                else:
+                    # Expert body tokens were encoded at [h_len .. h_len+take-1]; shift by (cur_pos - h_len).
+                    k_np = shift_rope_keys(layer.k[:, :take, :], cur_pos - h_len, inv_f)
+                    mk = (
+                        torch.from_numpy(k_np)
+                        .unsqueeze(0)
+                        .to(device=pk.device, dtype=pk.dtype)
+                    )
+                    mv = (
+                        torch.from_numpy(layer.v[:, :take, :])
+                        .unsqueeze(0)
+                        .to(device=pv.device, dtype=pv.dtype)
+                    )
+                cache.update(mk, mv, lid)
+                cur_pos += take
 
         return cache, total_mem
 
@@ -663,47 +698,69 @@ class TransformersMoKVEngine(BaseMoKVEngine):
         torch = self._torch
         t0 = time.perf_counter()
 
+        msg_list = list(messages)
         if getattr(self.tokenizer, "chat_template", None):
             prompt_str = self.tokenizer.apply_chat_template(
-                list(messages), tokenize=False, add_generation_prompt=True
+                msg_list, tokenize=False, add_generation_prompt=True
             )
         else:
             prompt_str = "\n".join(
-                f"{m.get('role', 'user')}: {m.get('content', '')}" for m in messages
+                f"{m.get('role', 'user')}: {m.get('content', '')}" for m in msg_list
             )
         prompt_ids = self.tokenizer.encode(prompt_str, add_special_tokens=False)
         if not prompt_ids:
             return GenerateResult(text="", prompt_tokens=0, completion_tokens=0)
-        input_ids = torch.tensor([prompt_ids], dtype=torch.long, device=self._device)
 
-        # Unmodified prefill (prefix-cache friendly)
+        # Locate the final user message for clean user-only Step-0 routing & turn-interior split (exp59/62/66/70)
+        last_user_text = ""
+        for m in reversed(msg_list):
+            if m.get("role") == "user" and m.get("content"):
+                last_user_text = str(m["content"])
+                break
+        user_query_ids = (
+            self.encode_tokens(last_user_text) if last_user_text else list(prompt_ids)
+        )
+
+        # Adaptive turn-interior split: full user turn up to max_tail_window (512), O(1) tail beyond!
+        split_idx = max(1, len(prompt_ids) - 1)
+        if last_user_text and last_user_text in prompt_str:
+            u_pos = prompt_str.rfind(last_user_text)
+            u_start = len(self.tokenizer.encode(prompt_str[:u_pos], add_special_tokens=False))
+            split_idx = max(u_start, len(prompt_ids) - self._max_tail_window)
+            split_idx = max(1, min(split_idx, len(prompt_ids) - 1))
+
+        prefix_ids = prompt_ids[:split_idx]
+        suffix_ids = prompt_ids[split_idx:]
+        L1 = len(prefix_ids)
+        L2 = len(suffix_ids)
+
+        # Prefill immutable prefix ONCE (100% prefix-cache friendly!)
         with torch.no_grad():
-            pre = self.model(input_ids=input_ids, use_cache=True)
-            base_kv = [
+            pre_out = self.model(
+                input_ids=torch.tensor([prefix_ids], dtype=torch.long, device=self._device),
+                use_cache=True,
+            )
+            prefix_kv = [
                 (k.clone(), v.clone())
-                for _lid, k, v in self._iter_cache_layers(pre.past_key_values)
+                for _lid, k, v in self._iter_cache_layers(pre_out.past_key_values)
                 if k is not None and v is not None
             ]
-            # Prefix slice excluding the last prompt token (used when re-scoring step 0 cleanly)
-            base_kv_minus_last = [
-                (k[:, :, :-1, :].clone(), v[:, :, :-1, :].clone())
-                for k, v in base_kv
-            ]
 
-        rolling = list(prompt_ids)
+        rolling = list(user_query_ids)
         generated: list[int] = []
         state = RouterDecodeState()
         selected_per_step: list[list[str]] = []
         unique_used: list[str] = []
 
-        active_ids: list[str] = []
-        active_cache, mem_len = self._build_split_cache(base_kv, [], len(prompt_ids))
-        next_logits = pre.logits[:, -1, :]
+        active_ids: list[str] | None = None
+        active_cache: Any = None
+        mem_len = 0
+        next_logits: Any = None
 
         for step in range(max_tokens):
             if mokv_mode != "off" and len(self.router) > 0:
                 decision = self.router.route(
-                    rolling,
+                    user_query_ids if step == 0 else rolling,
                     open_prompt_token_ids=prompt_ids,
                     namespace=namespace,
                     state=state,
@@ -718,53 +775,22 @@ class TransformersMoKVEngine(BaseMoKVEngine):
                 if mid not in unique_used:
                     unique_used.append(mid)
 
-            if new_ids != active_ids:
+            if active_ids is None or new_ids != active_ids:
                 active_ids = list(new_ids)
-                if generated:
-                    active_cache, mem_len = self._build_split_cache(
-                        base_kv, active_ids, len(prompt_ids)
+                active_cache, mem_len = self._build_turn_cache(prefix_kv, active_ids, L1)
+                tail_ids = suffix_ids + generated
+                T = len(tail_ids)
+                with torch.no_grad():
+                    out = self.model(
+                        input_ids=torch.tensor([tail_ids], dtype=torch.long, device=self._device),
+                        past_key_values=active_cache,
+                        cache_position=torch.arange(
+                            L1 + mem_len, L1 + mem_len + T, dtype=torch.long, device=self._device
+                        ),
+                        use_cache=True,
                     )
-                    gen_t = torch.tensor(
-                        [generated], dtype=torch.long, device=self._device
-                    )
-                    pos = torch.arange(
-                        len(prompt_ids) + mem_len,
-                        len(prompt_ids) + mem_len + len(generated),
-                        device=self._device,
-                    ).unsqueeze(0)
-                    with torch.no_grad():
-                        out = self.model(
-                            input_ids=gen_t,
-                            past_key_values=active_cache,
-                            position_ids=pos,
-                            use_cache=True,
-                        )
-                    active_cache = out.past_key_values
-                    next_logits = out.logits[:, -1, :]
-                elif active_ids:
-                    # Step-0 re-score: [prompt[0..P-2], mem, prompt[P-1]] (no duplicate token!)
-                    p_prefix = len(prompt_ids) - 1
-                    active_cache, mem_len = self._build_split_cache(
-                        base_kv_minus_last, active_ids, p_prefix
-                    )
-                    last_t = torch.tensor(
-                        [[prompt_ids[-1]]], dtype=torch.long, device=self._device
-                    )
-                    pos = torch.tensor([[p_prefix + mem_len]], device=self._device)
-                    with torch.no_grad():
-                        out = self.model(
-                            input_ids=last_t,
-                            past_key_values=active_cache,
-                            position_ids=pos,
-                            use_cache=True,
-                        )
-                    active_cache = out.past_key_values
-                    next_logits = out.logits[:, -1, :]
-                else:
-                    active_cache, mem_len = self._build_split_cache(
-                        base_kv, [], len(prompt_ids)
-                    )
-                    next_logits = pre.logits[:, -1, :]
+                active_cache = out.past_key_values
+                next_logits = out.logits[:, -1, :]
 
             if temperature > 1e-5:
                 probs = torch.softmax(next_logits / temperature, dim=-1)
@@ -778,14 +804,12 @@ class TransformersMoKVEngine(BaseMoKVEngine):
             rolling.append(tok)
 
             if step + 1 < max_tokens:
-                cur_pos = len(prompt_ids) + mem_len + len(generated) - 1
-                tok_t = torch.tensor([[tok]], dtype=torch.long, device=self._device)
-                pos_t = torch.tensor([[cur_pos]], device=self._device)
+                cur_pos = L1 + mem_len + L2 + len(generated) - 1
                 with torch.no_grad():
                     out = self.model(
-                        input_ids=tok_t,
+                        input_ids=torch.tensor([[tok]], dtype=torch.long, device=self._device),
                         past_key_values=active_cache,
-                        position_ids=pos_t,
+                        cache_position=torch.tensor([cur_pos], dtype=torch.long, device=self._device),
                         use_cache=True,
                     )
                 active_cache = out.past_key_values
