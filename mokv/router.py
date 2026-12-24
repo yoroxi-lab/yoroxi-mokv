@@ -13,10 +13,34 @@ Implements the empirically verified Unified Split-KV MoKV routing stack:
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
-from typing import Sequence
+from typing import Callable, Sequence
 
 import numpy as np
+
+_STOPWORDS = frozenset(
+    {
+        "the", "and", "for", "that", "this", "with", "from", "what", "which",
+        "are", "was", "were", "has", "have", "does", "use", "any", "all",
+        "can", "you", "your", "not", "but", "into", "exact", "command",
+        "commands", "example", "examples", "answer", "question", "log",
+        "context", "more", "both", "first", "then", "give",
+        "です", "ます", "する", "した", "して", "から", "まで", "について",
+        "ください", "ある", "いる", "なる",
+    }
+)
+_CONTENT_RE = re.compile(
+    r"[A-Za-z][A-Za-z0-9_]{1,}|[\u30a0-\u30ff\u4e00-\u9fff]+|[\u3040-\u309f]{2,}"
+)
+
+
+def is_content_token(tok_str: str) -> bool:
+    """Return True if a decoded token carries lexical content (EN len>=2, CJK/Katakana, JP len>=2)."""
+    s = tok_str.strip()
+    if not s or s.lower() in _STOPWORDS:
+        return False
+    return bool(_CONTENT_RE.search(s))
 
 
 @dataclass
@@ -28,6 +52,10 @@ class MoKVRouterConfig:
     z0: float = 0.0  # 0 => auto clamp(0.50 + 0.60 * sqrt(2 * ln(N)), 1.35, 2.45)
     min_raw: float = 0.14
     min_margin: float = 0.03
+    min_hits: int = 3
+    step0_window: int = 12
+    step0_stride: int = 4
+    content_token_filter: bool = True
     hyst_z: float = 0.65
     switch_margin: float = 0.04
     grace_steps: int = 3
@@ -90,10 +118,30 @@ class RouteDecision:
 class MoKVRouter:
     """Dynamic per-step MoKV expert router."""
 
-    def __init__(self, config: MoKVRouterConfig | None = None) -> None:
+    def __init__(
+        self,
+        config: MoKVRouterConfig | None = None,
+        token_decoder: Callable[[int], str] | None = None,
+    ) -> None:
         self.config = config or MoKVRouterConfig()
+        self._token_decoder = token_decoder
+        self._content_cache: dict[int, bool] = {}
         self._entries: dict[str, _ExpertEntry] = {}
         self._df: dict[int, int] = {}
+
+    def _filter_tokens(self, token_ids: Sequence[int]) -> list[int]:
+        if not self.config.content_token_filter or self._token_decoder is None:
+            return [int(t) for t in token_ids]
+        out: list[int] = []
+        for raw_t in token_ids:
+            tid = int(raw_t)
+            ok = self._content_cache.get(tid)
+            if ok is None:
+                ok = is_content_token(self._token_decoder(tid))
+                self._content_cache[tid] = ok
+            if ok:
+                out.append(tid)
+        return out
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -110,7 +158,9 @@ class MoKVRouter:
         """Register or replace an expert in the routing index."""
         if mem_id in self._entries:
             self.remove_expert(mem_id)
-        toks = [int(t) for t in token_ids]
+        toks = self._filter_tokens(token_ids)
+        if not toks:
+            toks = [int(t) for t in token_ids]
         tset = set(toks)
         for t in tset:
             self._df[t] = self._df.get(t, 0) + 1
@@ -219,24 +269,41 @@ class MoKVRouter:
                     state.active_raw_scores.clear()
             return RouteDecision([], True, self._dynamic_z0(max(1, len(entries))), 0.0, [])
 
-        # Step-0 full-prompt scan with flat decay gamma vs rolling window W during decode
+        # Content-token filtering & Step-0 sliding-window max-pool (exp68-exp73)
         w = self.config.window_tokens
+        filtered_q = self._filter_tokens(query_token_ids)
+        if not filtered_q:
+            filtered_q = [int(t) for t in query_token_ids]
+
+        q_windows: list[dict[int, float]] = []
         if is_step0:
-            q_toks = [int(t) for t in query_token_ids]
-            gamma = self.config.step0_gamma
-            q_weights: dict[int, float] = {}
-            n_q = len(q_toks)
-            for idx, tok in enumerate(q_toks):
-                decay = gamma ** (n_q - 1 - idx) if gamma < 1.0 else 1.0
-                if decay > q_weights.get(tok, 0.0):
-                    q_weights[tok] = decay
+            sw = self.config.step0_window
+            st = max(1, self.config.step0_stride)
+            if sw > 0 and len(filtered_q) > sw:
+                for start in range(0, len(filtered_q), st):
+                    chunk = filtered_q[start : start + sw]
+                    if len(chunk) < 4 and start > 0:
+                        break
+                    q_windows.append({t: 1.0 for t in dict.fromkeys(chunk)})
+            else:
+                gamma = self.config.step0_gamma
+                qw: dict[int, float] = {}
+                n_q = len(filtered_q)
+                for idx, tok in enumerate(filtered_q):
+                    decay = gamma ** (n_q - 1 - idx) if gamma < 1.0 else 1.0
+                    if decay > qw.get(tok, 0.0):
+                        qw[tok] = decay
+                q_windows.append(qw)
         else:
-            q_toks = [int(t) for t in (query_token_ids[-w:] if w > 0 else query_token_ids)]
-            q_weights = {t: 1.0 for t in dict.fromkeys(q_toks)}
+            q_toks = filtered_q[-w:] if w > 0 else filtered_q
+            q_windows.append({t: 1.0 for t in dict.fromkeys(q_toks)})
 
-        q_idf_sum = sum(self.idf(t) * wt for t, wt in q_weights.items())
-
-        open_set = set(int(t) for t in open_prompt_token_ids) if open_prompt_token_ids else set()
+        open_set = set(self._filter_tokens(open_prompt_token_ids)) if open_prompt_token_ids else set()
+        use_min_hits = (
+            self._token_decoder is not None
+            and self.config.min_hits > 1
+            and any(len(qw) >= self.config.min_hits for qw in q_windows)
+        )
 
         # Normalize optional query embeddings
         q_emb = None
@@ -256,10 +323,25 @@ class MoKVRouter:
 
         raw_scores: list[float] = []
         cand_rows: list[RouteCandidate] = []
+        q_idf_sums = [sum(self.idf(t) * wt for t, wt in qw.items()) for qw in q_windows]
 
         for e in entries:
-            inter_w = sum(self.idf(t) * wt for t, wt in q_weights.items() if t in e.token_set)
-            idf_score = inter_w / q_idf_sum if q_idf_sum > 1e-12 else 0.0
+            best_idf = 0.0
+            for qw, q_idf_sum in zip(q_windows, q_idf_sums):
+                if q_idf_sum <= 1e-12:
+                    continue
+                hits = 0
+                inter_w = 0.0
+                for t, wt in qw.items():
+                    if t in e.token_set:
+                        inter_w += self.idf(t) * wt
+                        hits += 1
+                if use_min_hits and hits < self.config.min_hits:
+                    continue
+                sc = inter_w / q_idf_sum
+                if sc > best_idf:
+                    best_idf = sc
+            idf_score = best_idf
 
             emb_score = 0.0
             emb_matched = (

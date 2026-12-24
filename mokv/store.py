@@ -129,6 +129,28 @@ class ShardedMoKVStore:
         h.update(int(snapshot.seq_len).to_bytes(4, "little"))
         return h.hexdigest()[:32]
 
+    def remove_by_source(
+        self,
+        namespace: str,
+        source: str,
+        exclude_ids: set[str] | None = None,
+    ) -> list[SupersededRecord]:
+        """Atomically retire all prior `.mokv` chunks matching `(namespace, source)`."""
+        if not source:
+            return []
+        excluded = exclude_ids or set()
+        removed: list[SupersededRecord] = []
+        for mem_id in self.list_ids():
+            if mem_id in excluded:
+                continue
+            meta = self.load_metadata(mem_id)
+            if meta is None or meta.namespace != namespace:
+                continue
+            if meta.source == source:
+                self.remove(mem_id)
+                removed.append(SupersededRecord(mem_id=mem_id, jaccard=1.0))
+        return removed
+
     def find_near_duplicates(
         self,
         text: str,
