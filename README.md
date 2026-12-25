@@ -121,8 +121,9 @@ yoroxi-mokv/
 │   ├── mokv_paper.md    # Markdown preview of the paper (English)
 │   └── mokv_paper.ja.md # Markdown preview of the paper (Japanese)
 ├── scripts/
-│   ├── demo_coding_recall.py    # Multi-turn coding recall & prompt-reduction demo
-│   └── verify_format_compat.py  # Binary `.mokv` round-trip verification across quant formats
+│   ├── benchmark_scale_n10000.py # Zero-GPU N=12..10,000 router scaling & latency benchmark
+│   ├── demo_coding_recall.py     # Multi-turn coding recall & prompt-reduction demo
+│   └── verify_format_compat.py   # Binary `.mokv` round-trip verification across quant formats
 ├── docs/
 │   ├── architecture.md          # Unified Split-KV MoKV architecture & routing parameters
 │   └── mokv_format.md           # `.mokv` binary format specification

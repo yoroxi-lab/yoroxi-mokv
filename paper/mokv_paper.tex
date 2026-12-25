@@ -123,6 +123,14 @@ To test whether an agent can write compilable new code when prompts contain \emp
 \end{tabular}
 \end{table}
 
+\subsection{Non-Coding 2-Hop QA, 10{,}000-Expert Scaling, and Decode Overhead}
+To test generalization beyond coding and quantify scaling and runtime overhead:
+\begin{itemize}
+    \item \textbf{Non-Coding 2-Hop Bilingual QA} (\textbf{Gemma-4-E2B-it}, \texttt{int4} \texttt{.mokv}): Across 4 non-coding 2-hop chains (oceanography, history, battery industry, and Japanese Arctic research) where prompts never mention the bridge entity, \texttt{mokv\_off} scores $0/4\ (0\%)$ while \texttt{mokv\_on} achieves $\mathbf{4/4\ (100\%)}$ ($10/10$ fact keywords) and $\mathbf{3/3\ (100\%)}$ on single-hop bilingual QA, with live mid-decode expert transitions observed between hop-1 and hop-2 documents.
+    \item \textbf{Large-Scale Bank Stress Test} ($N = 12 \rightarrow 10{,}000$ experts, \texttt{scripts/benchmark\_scale\_n10000.py}): With inverted-index candidate pruning, matched-candidate background-std guarding, and a $\log_{10}(N)$ raw-score floor, MoKV maintains $\mathbf{10/10\ (100\%)}$ Recall@1 and $\mathbf{0\%}$ stale $v_1$ co-activation across all scales, achieving $0.56\text{ ms}$ p50 latency ($0\%$ FP) at $N=1{,}000$ and $8.81\text{ ms}$ p50 latency ($15\%$ FP, down from $100\%$ unguarded) at $N=10{,}000$ in pure Python.
+    \item \textbf{Live Server Latency Breakdown} (\textbf{Gemma-4-26B-A4B-it} \texttt{Q4\_G32} on Intel Arc Pro B70): Prefill TTFT overhead is $<0.1\%$ at $1{,}500$ prompt tokens ($21.14\text{ s} \rightarrow 21.17\text{ s}$), confirming prefill immutability. Uncached per-step CPU rolling-window embedding reduces decode from $48.6 \rightarrow 26.2\text{ tok/s}$ ($+17\text{ ms/step}$), pointing directly to ring-buffer embedding caching as a clean next optimization.
+\end{itemize}
+
 \section{Limitations}
 Because KV tensors encode model-specific attention representations, \texttt{.mokv} files are strictly bound to their originating model (\texttt{model\_identify}); upgrading models requires re-encoding from exported text records. Additionally, when active experts exceed the reserve slot budget (\texttt{kv\_capacity}), truncation occurs (observed as a sharp recall cliff below $64$ slots in 2-file composition). Sizing \texttt{kv\_capacity} to at least $512\text{--}1{,}024$ slots avoids truncation in practice.
 

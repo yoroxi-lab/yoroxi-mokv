@@ -128,6 +128,7 @@ class MoKVRouter:
         self._content_cache: dict[int, bool] = {}
         self._entries: dict[str, _ExpertEntry] = {}
         self._df: dict[int, int] = {}
+        self._postings: dict[int, set[str]] = {}
 
     def _filter_tokens(self, token_ids: Sequence[int]) -> list[int]:
         if not self.config.content_token_filter or self._token_decoder is None:
@@ -164,6 +165,11 @@ class MoKVRouter:
         tset = set(toks)
         for t in tset:
             self._df[t] = self._df.get(t, 0) + 1
+            plist = self._postings.get(t)
+            if plist is None:
+                self._postings[t] = {mem_id}
+            else:
+                plist.add(mem_id)
 
         km = None
         if key_matrix is not None and np.asarray(key_matrix).size > 0:
@@ -192,13 +198,18 @@ class MoKVRouter:
             new_df = self._df.get(t, 0) - 1
             if new_df <= 0:
                 self._df.pop(t, None)
+                self._postings.pop(t, None)
             else:
                 self._df[t] = new_df
+                plist = self._postings.get(t)
+                if plist is not None:
+                    plist.discard(mem_id)
         return True
 
     def clear(self) -> None:
         self._entries.clear()
         self._df.clear()
+        self._postings.clear()
 
     def idf(self, token_id: int) -> float:
         n = max(1, len(self._entries))
@@ -239,7 +250,7 @@ class MoKVRouter:
         if n_experts <= 3:
             return 0.90
         val = 0.50 + 0.60 * math.sqrt(2.0 * math.log(max(2, n_experts)))
-        return max(1.35, min(2.45, val))
+        return max(1.35, min(4.50, val))
 
     def route(
         self,
@@ -321,11 +332,37 @@ class MoKVRouter:
         ts_min, ts_max = min(ts_vals), max(ts_vals)
         ts_span = ts_max - ts_min
 
+        # Use inverted-index candidate pruning for large banks when scoring IDF-only
+        # (preserves exact full-bank population mean/std/median by accounting for n_zero).
+        total_n = len(entries)
+        score_entries = entries
+        if q_emb is None and total_n > 64:
+            q_tok_union: set[int] = set()
+            for qw in q_windows:
+                q_tok_union.update(qw.keys())
+            hit_counts: dict[str, int] = {}
+            for t in q_tok_union:
+                plist = self._postings.get(t)
+                if not plist:
+                    continue
+                for mid in plist:
+                    hit_counts[mid] = hit_counts.get(mid, 0) + 1
+            min_req = self.config.min_hits if use_min_hits else 1
+            if state is not None:
+                for aid in state.active_ids:
+                    if aid in self._entries and hit_counts.get(aid, 0) < min_req:
+                        hit_counts[aid] = min_req
+            cand_ids = [mid for mid, cnt in hit_counts.items() if cnt >= min_req]
+            if namespace is not None:
+                score_entries = [self._entries[mid] for mid in cand_ids if self._entries[mid].namespace == namespace]
+            else:
+                score_entries = [self._entries[mid] for mid in cand_ids]
+
         raw_scores: list[float] = []
         cand_rows: list[RouteCandidate] = []
         q_idf_sums = [sum(self.idf(t) * wt for t, wt in qw.items()) for qw in q_windows]
 
-        for e in entries:
+        for e in score_entries:
             best_idf = 0.0
             for qw, q_idf_sum in zip(q_windows, q_idf_sums):
                 if q_idf_sum <= 1e-12:
@@ -382,7 +419,14 @@ class MoKVRouter:
                 )
             )
 
-        sorted_desc = np.sort(np.array(raw_scores, dtype=np.float64))[::-1]
+        n_zero = total_n - len(raw_scores)
+        if n_zero > 0:
+            full_scores = np.zeros(total_n, dtype=np.float64)
+            if raw_scores:
+                full_scores[: len(raw_scores)] = raw_scores
+            sorted_desc = np.sort(full_scores)[::-1]
+        else:
+            sorted_desc = np.sort(np.array(raw_scores, dtype=np.float64))[::-1]
         median_s = float(np.median(sorted_desc))
         # Background-only Z-score stats: exclude up to top_k highest scores when N >= 4
         # so multi-file matches in small banks do not inflate std and self-suppress.
@@ -394,26 +438,41 @@ class MoKVRouter:
         bg = sorted_desc[bg_skip:]
         mean_s = float(np.mean(bg))
         std_s = max(float(np.std(bg)), 0.015)
-        z0 = self._dynamic_z0(len(entries))
+        # At large bank sizes (N >= 100), thousands of zero-score non-matching experts
+        # dilute full-bank mean/std toward 0, inflating random common-word collisions.
+        # Guard by also checking the active matched-candidate distribution when available.
+        if total_n >= 100 and len(raw_scores) >= max(4, self.config.top_k + 2):
+            m_desc = np.sort(np.array(raw_scores, dtype=np.float64))[::-1]
+            m_bg = m_desc[min(max(1, self.config.top_k), len(m_desc) - 2) :]
+            mean_s = max(mean_s, float(np.mean(m_bg)))
+            std_s = max(std_s, float(np.std(m_bg)))
+        z0 = self._dynamic_z0(total_n)
 
         for c in cand_rows:
             c.z_score = (c.raw_score - mean_s) / std_s
 
         # Sort by effective_score descending
         cand_rows.sort(key=lambda c: (c.effective_score, c.raw_score), reverse=True)
-        entry_map = {e.mem_id: e for e in entries}
+        entry_map = {e.mem_id: e for e in score_entries}
 
-        # Filter by dynamic z0, min_raw, min_margin (with Hysteresis bonus for active_ids)
+        # Scale raw-score floor gently with log10(N) for large banks (N > 10)
+        # to suppress birthday-paradox common-token collisions while leaving
+        # small banks (N <= 10) completely unchanged.
+        eff_min_raw = self.config.min_raw + (
+            0.025 * math.log10(total_n / 10.0) if total_n > 10 else 0.0
+        )
+
+        # Filter by dynamic z0, eff_min_raw, min_margin (with Hysteresis bonus for active_ids)
         active_set = set(state.active_ids) if state is not None else set()
         passing: list[RouteCandidate] = []
         for c in cand_rows:
             is_active = c.mem_id in active_set
             eff_z = c.z_score + (self.config.hyst_z if is_active else 0.0)
-            passed_z = eff_z >= z0 or (len(entries) <= 2 and c.raw_score >= self.config.min_raw)
-            passed_raw = c.raw_score >= self.config.min_raw
+            passed_z = eff_z >= z0 or (total_n <= 2 and c.raw_score >= eff_min_raw)
+            passed_raw = c.raw_score >= eff_min_raw
             passed_margin = (
                 (c.raw_score - median_s) >= self.config.min_margin
-                or len(entries) <= 1
+                or total_n <= 1
             )
             if passed_z and passed_raw and passed_margin:
                 passing.append(c)
