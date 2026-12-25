@@ -14,9 +14,11 @@
 
 ---
 
-## Why MoKV?
+## Why MoKV? (Benefits & Trade-Offs)
 
 **Unified Split-KV MoKV** stores external knowledge as quantized, RoPE-aligned **`.mokv`** KV-cache experts on disk (`int4` / `k8v4` / `int8` / `fp16`). During inference, **prefill stays 100% untouched** (`+0` extra prompt tokens, prefix cache preserved), and **decode dynamically routes only the relevant `top_k` `.mokv` experts** into a small fixed KV reserve bank.
+
+### Benefits vs. RAG & LoRA
 
 | Capability | RAG / Prompt Injection | LoRA / Fine-Tuning | **MoKV (Unified Split-KV)** |
 |---|:---:|:---:|:---:|
@@ -30,20 +32,15 @@
 
 *\*Targeted recall across a large library, not simultaneous full-corpus summarization.*
 
----
+### Trade-Offs & When NOT to Use MoKV
 
-## Benchmark Summary (Single Idle RTX 5060 Ti 16 GB)
+- **Single-use / throwaway docs**: One-time `.mokv` encoding has upfront time & disk cost (`425 s`, `8.26 GB` for 1M tok on 2B); for one-off queries, standard prefill or RAG wins.
+- **Full-corpus dense summarization**: Only `top_k` experts mount inside a fixed KV cap — suited for targeted recall, not summarizing 1M tokens at once.
+- **Paraphrased / multi-hop queries (lexical router alone)**: Dense Embedding RAG still leads on SQuAD v1.1 Token F1 across all 3 models (`-6.2%` Substring Acc on 500-Q C++ eval); pairing MoKV with a stronger dense/hybrid retriever closes this gap.
+- **Short specs that already fit in prompt**: If a short doc fits with 0 compactions, keeping it directly in prompt avoids KV-cap truncation.
+- **Model-bound binaries & Python overhead**: `.mokv` files are bound to one model (`mokv export`/`import` re-encodes from UTF-8 sidecars on model switch), and frequent mid-decode switches in pure Python can be slower than RAG (use [`yoroxi-mokv-llama-example`](https://github.com/yoroxi-lab/yoroxi-mokv-llama-example) for native C++ speed).
 
-All runs use `yoroxi-mokv`'s built-in Python/PyTorch engine (`TransformersMoKVEngine`). Full tables, hardware specs, reproduction commands, and raw JSON outputs are in [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md).
-
-| Benchmark | Model | Key Measured Result (`+0` Prompt Tokens) |
-|---|---|---|
-| **100-Q 4-Way × 10 Seeds** (`1,000` queries) | `google/gemma-4-E2B-it` (`int4`) | **`99.00 ± 0.00 / 100`** (`750/750` recall, `0/150` FP), faster than same-router RAG (`18.09 s` vs `20.13 s`) |
-| **1,000,245-Token Corpus on 128K Model** | `google/gemma-4-E2B-it` (`int4`) | **`20/20 (100%)`** across all 10 depth deciles, `0/10` FP, `0.339 s`/q (`8.26 GB` disk, `425 s` one-time encode) |
-| **Zero Reversal Curse (`A→B` & `B→A`)** | `google/gemma-4-E2B-it` (`int4`) | **`30/30 (100%)` Forward** and **`30/30 (100%)` Reverse** with zero fine-tuning |
-| **Linux v6.12 `net/tls/` Agent Audit** (30 sessions) | `openai/gpt-oss-20b` (`k8v4`) | Vulnerable transmit-fn discovery **`30% → 80% (2.67×)`**; `-62%` compactions in folded mode (`0/30` garbled) |
-| **Stanford SQuAD v1.1** (200 Q × 3 models, [`docs/evals/squad_v11.md`](docs/evals/squad_v11.md)) | `Gemma-4-E2B` / `Qwen3-0.6B` / `gpt-oss-20b` | Beats Dense RAG on Substring Acc for 2/3 models (`42.0%` vs `35.0%`; `74.5%` vs `71.5%`); Dense RAG leads on raw Token F1 across all 3 |
-| **Quantization & Large-File H2D** | `int4` / `int8` / `fp16` | Zero-loss `int4` (`95/100`, `2.60×` smaller); `1.88 ms` p50 PCIe Gen 4 ×4 H2D transfer |
+**Rule of thumb**: Use MoKV for **repeatedly queried** external knowledge, large codebases, or long-running agents where `+0` prompt bloat, intact prefix caches, and instant `rm` unlearning matter.
 
 ---
 
@@ -86,18 +83,18 @@ mokv repl --model Qwen/Qwen3.5-0.8B --quant int4 --workspace ./my_project
 
 ---
 
-## When NOT to Use MoKV (Trade-Offs & Known Limitations)
+## Benchmark Summary (Single Idle RTX 5060 Ti 16 GB)
 
-Every architecture trades one cost for another. Based on our measurements, here are the workloads where MoKV performs **worse** than standard prefill or RAG:
+All runs use `yoroxi-mokv`'s built-in Python/PyTorch engine (`TransformersMoKVEngine`). Full tables, hardware specs, reproduction commands, and raw JSON outputs are in [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md).
 
-1. **Single-use / throwaway documents**: One-time `.mokv` encoding has upfront compute and storage cost (e.g., `425 s` and `8.26 GB` on disk for 1M tokens on `gemma-4-E2B-it`). If a document is queried only once, standard prefill or RAG is faster end-to-end.
-2. **Full-corpus dense summarization & broad synthesis**: MoKV mounts only `top_k` experts within a fixed KV cap (e.g., inside local sliding-window limits). It is built for **targeted recall** over large knowledge bases, *not* summarizing 1M tokens simultaneously in a single pass.
-3. **Paraphrased or multi-hop queries with lexical-only routing**: KV injection itself stays lossless when the right experts are mounted, but a purely lexical router trails Dense Embedding RAG on paraphrased questions (e.g., SQuAD v1.1 Token F1 across all 3 models, and `-6.2%` Substring Acc on 500-Q C++ eval) and cannot resolve indirect 2-hop chains in a single lexical pass. Pairing MoKV with a stronger dense/hybrid retriever closes this gap.
-4. **Short documents that already fit comfortably in prompt**: If a short spec or reference fits inside the context window with zero compactions, placing it directly in the prompt avoids KV-cap truncation and is simpler.
-5. **Model portability & disk footprint**: `.mokv` binaries are strictly bound to their originating model (`model_identify`); switching models requires re-encoding from the UTF-8 sidecar (`mokv export` / `mokv import`), and quantized KV files are larger on disk than raw UTF-8 text.
-6. **Frequent mid-decode expert switching in pure Python**: In this reference Python engine, mid-decode PyTorch cache rebuilds can make wall time slower than RAG on models with verbose outputs or frequent switches (for native C++ speed, see [`yoroxi-mokv-llama-example`](https://github.com/yoroxi-lab/yoroxi-mokv-llama-example)).
-
-**Rule of thumb**: Use MoKV for **repeatedly queried** external knowledge, large codebases, or long-running agents where `+0` prompt bloat, intact prefix caches, and instant `rm` unlearning matter.
+| Benchmark | Model | Key Measured Result (`+0` Prompt Tokens) |
+|---|---|---|
+| **100-Q 4-Way × 10 Seeds** (`1,000` queries) | `google/gemma-4-E2B-it` (`int4`) | **`99.00 ± 0.00 / 100`** (`750/750` recall, `0/150` FP), faster than same-router RAG (`18.09 s` vs `20.13 s`) |
+| **1,000,245-Token Corpus on 128K Model** | `google/gemma-4-E2B-it` (`int4`) | **`20/20 (100%)`** across all 10 depth deciles, `0/10` FP, `0.339 s`/q (`8.26 GB` disk, `425 s` one-time encode) |
+| **Zero Reversal Curse (`A→B` & `B→A`)** | `google/gemma-4-E2B-it` (`int4`) | **`30/30 (100%)` Forward** and **`30/30 (100%)` Reverse** with zero fine-tuning |
+| **Linux v6.12 `net/tls/` Agent Audit** (30 sessions) | `openai/gpt-oss-20b` (`k8v4`) | Vulnerable transmit-fn discovery **`30% → 80% (2.67×)`**; `-62%` compactions in folded mode (`0/30` garbled) |
+| **Stanford SQuAD v1.1** (200 Q × 3 models, [`docs/evals/squad_v11.md`](docs/evals/squad_v11.md)) | `Gemma-4-E2B` / `Qwen3-0.6B` / `gpt-oss-20b` | Beats Dense RAG on Substring Acc for 2/3 models (`42.0%` vs `35.0%`; `74.5%` vs `71.5%`); Dense RAG leads on raw Token F1 across all 3 |
+| **Quantization & Large-File H2D** | `int4` / `int8` / `fp16` | Zero-loss `int4` (`95/100`, `2.60×` smaller); `1.88 ms` p50 PCIe Gen 4 ×4 H2D transfer |
 
 ---
 
