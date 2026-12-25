@@ -8,11 +8,11 @@
 
 ### At a Glance (Measured on a Single Idle RTX 5060 Ti 16 GB)
 
-- **1,000,245 Tokens on a 128K-Context Model (`7.6×` Beyond Context Limit)**: **`20/20 (100%)`** recall across all 0–100% depths (EN + JA), **`0/10` FP**, **`+0` prompt tokens**, **`0.339 s`/query** (`full_context` impossible).
-- **Zero Reversal Curse (`A → B` & `B → A`)**: Store `"A is B"` once → **`30/30 (100%)` Forward** & **`30/30 (100%)` Reverse** with zero fine-tuning or `"B is A"` augmentation.
+- **1,000,245 Tokens on a 128K-Context Model (`google/gemma-4-E2B-it`, `7.6×` Beyond Context Limit)**: **`20/20 (100%)`** recall across all 0–100% depths (EN + JA), **`0/10` FP**, **`+0` prompt tokens**, **`0.339 s`/query** (`full_context` impossible).
+- **Zero Reversal Curse (`google/gemma-4-E2B-it`, `A → B` & `B → A`)**: Store `"A is B"` once → **`30/30 (100%)` Forward** & **`30/30 (100%)` Reverse** with zero fine-tuning or `"B is A"` augmentation.
 - **Zero Training & Zero External Embedding Model / Vector DB**: No LoRA, no embedding model, no vector DB — just quantized `.mokv` KV files on disk (`int4` / `k8v4` / `int8` / `fp16`), instant add & exact unlearning (`rm <id>.mokv`).
 - **100% Immutable Prefill & Prefix Cache**: Prompt length never grows (`+0` tokens); prefix-cache trees stay 100% intact.
-- **Autonomous Multi-File Kernel Audit (16 GB GPU, 2K Context Budget)**: Over all 12 files (`7,359` lines) of Linux v6.12 `net/tls/` (`openai/gpt-oss-20b` + `k8v4`, 30 sessions), MoKV boosts vulnerable transmit-function discovery **`30% → 80% (2.67×)`** while cutting auto-compactions by **`-62%`**.
+- **Autonomous Multi-File Kernel Audit (`openai/gpt-oss-20b` MXFP4 + `k8v4`, 2K Context Budget)**: Over all 12 files (`7,359` lines) of Linux v6.12 `net/tls/` (30 sessions), MoKV boosts vulnerable transmit-function discovery **`30% → 80% (2.67×)`** while cutting auto-compactions by **`-62%`**.
 
 ---
 
