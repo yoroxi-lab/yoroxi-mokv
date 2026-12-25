@@ -2,18 +2,16 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25616974.svg)](https://doi.org/10.5281/zenodo.25616974)
 
-> **学習不要・RAG 用埋め込みモデル／ベクトル DB 不要・プロンプト肥大化なし・Prefix Cache 破壊なし・Reversal Curse なし。コンテキスト上限 128K のモデル × 16 GB 単一 GPU で 1,000,000 トークン超の外部記憶を扱う MoKV リファレンス実装。**
+> **少ない VRAM（16 GB GPU）でも、100 万トークン超の外部記憶を高速・学習不要・即時忘却つきで使える LLM 用外部メモリ（MoKV）です。**
 
 [English README](README.md) | [ベンチマーク詳細 (benchmarks/RESULTS.ja.md)](benchmarks/RESULTS.ja.md)
 
-### ひと目でわかる MoKV の強み（単一 RTX 5060 Ti 16 GB 実測）
+## 何が嬉しいのか？
 
-- **128K 上限モデルで 1,000,245 トークン想起（`google/gemma-4-E2B-it`・上限の 7.6 倍）**: 0〜100% 全 10 深度（日英 20 問）で **`20/20 (100%)`**・誤発火 **`0/10`**・追加プロンプト **`+0` トークン**・**`0.339 秒`/問**（`full_context` は実行不可）。
-- **Reversal Curse（逆転の呪い）ゼロ（`google/gemma-4-E2B-it`）**: `"A is B"` の 1 文を記憶するだけで **順方向 `30/30 (100%)`・逆方向 `30/30 (100%)`**（学習・`"B is A"` 水増し不要）。
-- **学習不要 ＆ RAG 用埋め込みモデル／ベクトル DB 不要**: LoRA も外部 Embedding モデルもベクトル DB も不要。同一モデル向けに量子化 `.mokv` ファイル（`int4` / `k8v4` / `int8` / `fp16`）をディスクへ保存するだけで即時記憶・即時完全忘却（`rm <id>.mokv`）でき、モデル切替時もサイドカーテキストから `mokv export` / `mokv import` でロスレス移行可能。
-- **Prefill & Prefix Cache を 100% 維持**: プロンプトを 1 トークンも増やさず、Decode 時だけ動的に `top_k` 個の `.mokv` を接続。
-- **速度低下がほぼゼロ（単一想起・1M 規模では通常 RAG より高速）**: `N=1,000` ルーティング **`0.065 ms`**（p50）、PCIe Gen 4 ×4 H2D KV 転送 **`1.88 ms`**（p50）。実測の総応答時間も同一リトリーバー RAG より高速（100 問：`18.09 秒` vs `20.13 秒`、1M トークン：`0.339 秒` vs `0.352 秒`）。
-- **Linux カーネル全 12 ファイル（7,359 行）の自律調査（`openai/gpt-oss-20b` MXFP4 ＋ `k8v4`・2K 上限）**: 全 30 セッションで脆弱性関数特定率を **`30% → 80%（2.67 倍）`** へ向上、自動コンパクション **`-62%`** 削減。
+1. **メリット①：少ない VRAM でも巨大な知識を読める（16 GB GPU で 100 万トークン超）**: コンテキスト上限 128K のモデル（`google/gemma-4-E2B-it`）でも、上限の `7.6 倍` にあたる **`1,000,245` トークン** から **`20/20 (100%)`** 想起（誤発火 `0/10`）できます。
+2. **メリット②：プロンプトが長くならず、高速に応答できる**: 知識が増えてもプロンプトは **`+0` トークン** のままで Prefix Cache も壊れません。実測の応答時間も同一リトリーバー RAG より高速（1M トークンで `0.339 秒` vs `0.352 秒`、100 問で `18.09 秒` vs `20.13 秒`）です。
+3. **メリット③：学習不要・外部 DB 不要で、即座に覚えて即座に忘れられる**: LoRA も外部埋め込みモデルもベクトル DB も不要。`.mokv` ファイルを保存するだけで即記憶、削除（`rm <id>.mokv`）だけで完全忘却でき、ファインチューニングで起きがちな「逆転の呪い（Reversal Curse）」も起きません（順・逆ともに **`30/30 = 100%`**）。
+4. **実コード＆公開ベンチマークでも実証済み**: Linux カーネル `net/tls/` 全 12 ファイルの自律調査で脆弱性特定率を **`30% → 80%（2.67 倍）`** に向上（`openai/gpt-oss-20b`、コンパクション `-62%`）。Stanford SQuAD v1.1 でも 3 モデル系統すべてで追加プロンプト `+0` 動作を実証しています。
 
 ---
 
@@ -112,6 +110,21 @@ mokv import memories.jsonl --model google/gemma-4-E2B-it --store ./work/new_stor
 python scripts/demo_coding_recall.py
 python scripts/verify_format_compat.py
 pytest
+```
+
+### 5. オプション：高速なネイティブ C++ で試す（`yoroxi-mokv-llama-example`）
+
+ネイティブ GPU 速度（`80〜490 tok/s`）や GGUF モデル（4B〜30B 等）で試したい場合は、上流 `llama.cpp` にパッチ不要で統合した [`yoroxi-mokv-llama-example`](https://github.com/yoroxi-lab/yoroxi-mokv-llama-example) を利用できます：
+
+```bash
+git clone --recursive https://github.com/yoroxi-lab/yoroxi-mokv-llama-example.git
+cd yoroxi-mokv-llama-example
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON
+cmake --build build --target mokv-llama -j
+
+# 5 ステップ動作確認 & C++ 3 条件ベンチマーク
+./build/mokv-llama --model /path/to/model.gguf --demo
+./build/mokv-llama --model /path/to/model.gguf --bench
 ```
 
 ---

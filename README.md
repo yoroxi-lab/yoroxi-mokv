@@ -2,18 +2,16 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25616974.svg)](https://doi.org/10.5281/zenodo.25616974)
 
-> **Dynamic, training-free, zero-embedding external memory for LLMs — read 1,000,000+ tokens on a 128K-context model and a single 16 GB consumer GPU, without lengthening prompts, breaking prefix caches, or hitting the Reversal Curse.**
+> **Give your local LLM 1,000,000+ tokens of external memory on a single 16 GB GPU — faster responses, smaller VRAM, zero training, and instant forgetting.**
 
 [日本語版 README はこちら (README.ja.md)](README.ja.md) | [Full Benchmark Report (benchmarks/RESULTS.md)](benchmarks/RESULTS.md)
 
-### At a Glance (Measured on a Single Idle RTX 5060 Ti 16 GB)
+## Key Benefits
 
-- **1,000,245 Tokens on a 128K-Context Model (`google/gemma-4-E2B-it`, `7.6×` Beyond Context Limit)**: **`20/20 (100%)`** recall across all 0–100% depths (EN + JA), **`0/10` FP**, **`+0` prompt tokens**, **`0.339 s`/query** (`full_context` impossible).
-- **Zero Reversal Curse (`google/gemma-4-E2B-it`, `A → B` & `B → A`)**: Store `"A is B"` once → **`30/30 (100%)` Forward** & **`30/30 (100%)` Reverse** with zero fine-tuning or `"B is A"` augmentation.
-- **Zero Training & Zero External Embedding Model / Vector DB**: No LoRA, no embedding model, no vector DB — store quantized `.mokv` KV files on disk (`int4` / `k8v4` / `int8` / `fp16`) per model for instant recall and exact unlearning (`rm <id>.mokv`), with lossless cross-model migration via `mokv export` / `mokv import`.
-- **100% Immutable Prefill & Prefix Cache**: Prompt length never grows (`+0` tokens); prefix-cache trees stay 100% intact.
-- **Near-Zero Latency Overhead (Faster Than RAG on Single-Fact & 1M-Token Queries)**: Sub-millisecond routing (`0.065 ms` p50 at `N=1,000`), **`1.88 ms` p50** PCIe Gen 4 ×4 H2D KV transfer, and faster end-to-end wall time than same-retriever RAG (`18.09 s` vs `20.13 s` on 100-Q; `0.339 s` vs `0.352 s` at 1M tokens).
-- **Autonomous Multi-File Kernel Audit (`openai/gpt-oss-20b` MXFP4 + `k8v4`, 2K Context Budget)**: Over all 12 files (`7,359` lines) of Linux v6.12 `net/tls/` (30 sessions), MoKV boosts vulnerable transmit-function discovery **`30% → 80% (2.67×)`** while cutting auto-compactions by **`-62%`**.
+1. **Benefit 1 — Handle Huge Knowledge on Small VRAM (1M+ Tokens on 16 GB GPU)**: Even a 128K-context model (`google/gemma-4-E2B-it`) recalls **`20/20 (100%)`** across a **`1,000,245`-token** corpus (`7.6×` beyond its context limit, `0/10` false positives) on a single 16 GB GPU.
+2. **Benefit 2 — Fast Responses Without Prompt Bloat**: Your prompt never gets longer (`+0` tokens) and your prefix cache stays 100% intact. Queries run faster than same-retriever RAG (`0.339 s` vs `0.352 s` at 1M tokens; `18.09 s` vs `20.13 s` on 100-Q).
+3. **Benefit 3 — Instant Remember & Instant Forget, Zero Training**: No fine-tuning, no LoRA, no external embedding model, and no vector DB. Save `.mokv` files on disk to remember instantly, delete a file (`rm <id>.mokv`) to forget completely, and avoid the Reversal Curse (`30/30 = 100%` both `A → B` and `B → A`).
+4. **Proven on Real Codebases & Public Datasets**: Boosts Linux v6.12 `net/tls/` vulnerability discovery from **`30% → 80% (2.67×)`** (`openai/gpt-oss-20b`, `-62%` compactions), and matches or beats Dense RAG on Stanford SQuAD v1.1 across 3 model families (`+0` prompt tokens).
 
 ---
 
@@ -127,6 +125,21 @@ mokv inspect /path/to/store/<model_identify>/ab/cd/abcd....mokv
 ```bash
 mokv export --store ./work/old_store -o memories.jsonl
 mokv import memories.jsonl --model google/gemma-4-E2B-it --store ./work/new_store
+```
+
+### 7. Optional: Fast Native C++ Testing (`yoroxi-mokv-llama-example`)
+
+Want native GPU speed (`80–490 tok/s`) or GGUF models (e.g., 4B–30B)? Try the zero-patch upstream `llama.cpp` integration in [`yoroxi-mokv-llama-example`](https://github.com/yoroxi-lab/yoroxi-mokv-llama-example):
+
+```bash
+git clone --recursive https://github.com/yoroxi-lab/yoroxi-mokv-llama-example.git
+cd yoroxi-mokv-llama-example
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON
+cmake --build build --target mokv-llama -j
+
+# 5-step verification & 3-way C++ benchmark
+./build/mokv-llama --model /path/to/model.gguf --demo
+./build/mokv-llama --model /path/to/model.gguf --bench
 ```
 
 ---
