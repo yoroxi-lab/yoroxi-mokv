@@ -232,13 +232,14 @@ Fine-Tuning や LoRA は左→右の自己回帰方向で重みを更新する�
 
 ---
 
-## 8. 第三者公開データセット：Stanford SQuAD v1.1（200 問・Dense Embedding RAG 比較）
+## 8. 第三者公開データセット：Stanford SQuAD v1.1（200 問 × 3 モデル系統・Dense Embedding RAG 比較）
 
-個別再現ドキュメント：**[docs/evals/squad_v11.ja.md](../docs/evals/squad_v11.ja.md)**（[English](../docs/evals/squad_v11.md)） | **再現コマンド**: `python scripts/benchmark_squad_v11.py --model google/gemma-4-E2B-it --limit 200` | **生データ**: [benchmark_squad_v11_200q.json](raw/benchmark_squad_v11_200q.json)
+個別再現ドキュメント（再現コマンド・前処理・実測 I/O サンプル付き）：**[docs/evals/squad_v11.ja.md](../docs/evals/squad_v11.ja.md)**（[English](../docs/evals/squad_v11.md)） | **生データ**: [Gemma-4-E2B](raw/benchmark_squad_v11_200q.json)、[Qwen3-0.6B](raw/benchmark_squad_v11_200q_qwen3_0.6b.json)、[gpt-oss-20b](raw/benchmark_squad_v11_200q_gpt_oss_20b.json)
 
-| 条件（`google/gemma-4-E2B-it`, SQuAD v1.1 dev 200 問） | 部分一致正答 | Token F1 | 平均 Prompt tok | 200 問総時間 | Prefix Cache 維持 |
-|---|---:|---:|---:|---:|:---:|
-| `no_memory` | 24/200 (12.0%) | 16.1 | 28.4 | 23.11 秒 | 維持 |
-| `dense_embedding_rag`（`all-MiniLM-L6-v2`） | **131/200 (65.5%)** | **61.5** | 184.8 (+551%) | 28.84 秒 | 破壊 |
-| `mokv_router_rag`（同一 `MoKVRouter` テキスト挿入） | 119/200 (59.5%) | 57.3 | 146.0 (+414%) | 26.97 秒 | 破壊 |
-| **`mokv_int4_top1`**（`.mokv` KV・`+0` tok） | **115/200 (57.5%)** | **57.8** | **28.4 (+0%)** | **26.19 秒（両 RAG より高速）** | **100% 維持** |
+| モデル（アーキテクチャ / KV） | `no_memory` | `dense_embedding_rag`（`all-MiniLM-L6-v2`） | `mokv_router_rag`（同一ルーター） | **`mokv`（`.mokv` KV・`+0` tok・Prefix Cache 100%）** |
+|---|---:|---:|---:|---:|
+| **`google/gemma-4-E2B-it`**（2B Hybrid SW-512, `int4`） | `12.0%` (F1 `16.1`, `23.1s`) | **`65.5%`** (**F1 `61.5`**, `28.8s`) | `59.5%` (F1 `57.3`, `27.0s`) | `57.5%` (**F1 `57.8`**, **`26.2s` 最速**) |
+| **`Qwen/Qwen3-0.6B`**（0.6B Dense GQA, `int4`, `--no-think`） | `2.5%` (F1 `4.5`, `53.0s`) | `35.0%` (**F1 `30.5`**, `35.8s`) | `33.0%` (F1 `28.0`, `39.7s`) | **`42.0%`（両 RAG 超え）** (F1 `26.1`, `54.2s`) |
+| **`openai/gpt-oss-20b`**（20B MoE SW-128, `k8v4`） | `25.0%` (F1 `17.3`, `1019s`) | `71.5%` (**F1 `64.2`**, `759s`) | `66.5%` (F1 `60.5`, `784s`) | **`74.5%`（両 RAG 超え）** (F1 `56.5`, `871s`) |
+
+*（注：`Qwen3-0.6B` および `gpt-oss-20b` では、MoKV は外部埋め込みモデルなし・`+0` トークンのまま部分一致正答率で両 RAG を上回りました。一方、テキスト挿入型 RAG の `"Reference passage:"` 形式は短い名詞句抽出へ誘導しやすいため precision 重視の Token F1 はやや高めに出る傾向があります。詳細は [docs/evals/squad_v11.ja.md](../docs/evals/squad_v11.ja.md) を参照。）*

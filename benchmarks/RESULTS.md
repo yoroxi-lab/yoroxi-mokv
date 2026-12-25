@@ -232,13 +232,14 @@ Unlike weight-based Fine-Tuning / LoRA — which update autoregressive weights l
 
 ---
 
-## 8. Third-Party Public Dataset: Stanford SQuAD v1.1 (200 Q vs Dense Embedding RAG)
+## 8. Third-Party Public Dataset: Stanford SQuAD v1.1 (200 Q × 3 Model Families vs Dense Embedding RAG)
 
-Dedicated reproducibility report: **[docs/evals/squad_v11.md](../docs/evals/squad_v11.md)** ([日本語版](../docs/evals/squad_v11.ja.md)) | **Reproduce**: `python scripts/benchmark_squad_v11.py --model google/gemma-4-E2B-it --limit 200` | **Raw Data**: [benchmark_squad_v11_200q.json](raw/benchmark_squad_v11_200q.json)
+Dedicated reproducibility report (with exact commands, methodology, and verbatim I/O samples): **[docs/evals/squad_v11.md](../docs/evals/squad_v11.md)** ([日本語版](../docs/evals/squad_v11.ja.md)) | **Raw Data**: [Gemma-4-E2B](raw/benchmark_squad_v11_200q.json), [Qwen3-0.6B](raw/benchmark_squad_v11_200q_qwen3_0.6b.json), [gpt-oss-20b](raw/benchmark_squad_v11_200q_gpt_oss_20b.json)
 
-| Condition (`google/gemma-4-E2B-it`, 200 SQuAD v1.1 dev Qs) | Substring Acc | Token F1 | Mean Prompt Tok | Total Wall (200q) | Prefix Cache Intact? |
-|---|---:|---:|---:|---:|:---:|
-| `no_memory` | 24/200 (12.0%) | 16.1 | 28.4 | 23.11 s | Yes |
-| `dense_embedding_rag` (`all-MiniLM-L6-v2`) | **131/200 (65.5%)** | **61.5** | 184.8 (+551%) | 28.84 s | No |
-| `mokv_router_rag` (same `MoKVRouter` text) | 119/200 (59.5%) | 57.3 | 146.0 (+414%) | 26.97 s | No |
-| **`mokv_int4_top1`** (`.mokv` KV, `+0` tok) | **115/200 (57.5%)** | **57.8** | **28.4 (+0%)** | **26.19 s (faster than both RAGs)** | **Yes (100%)** |
+| Model (Arch / KV) | `no_memory` | `dense_embedding_rag` (`all-MiniLM-L6-v2`) | `mokv_router_rag` (same router text) | **`mokv` (`.mokv` KV, `+0` tok, 100% Prefix Cache)** |
+|---|---:|---:|---:|---:|
+| **`google/gemma-4-E2B-it`** (2B Hybrid SW-512, `int4`) | `12.0%` (F1 `16.1`, `23.1s`) | **`65.5%`** (**F1 `61.5`**, `28.8s`) | `59.5%` (F1 `57.3`, `27.0s`) | `57.5%` (**F1 `57.8`**, **`26.2s` fastest**) |
+| **`Qwen/Qwen3-0.6B`** (0.6B Dense GQA, `int4`, `--no-think`) | `2.5%` (F1 `4.5`, `53.0s`) | `35.0%` (**F1 `30.5`**, `35.8s`) | `33.0%` (F1 `28.0`, `39.7s`) | **`42.0%` (beats both RAGs!)** (F1 `26.1`, `54.2s`) |
+| **`openai/gpt-oss-20b`** (20B MoE SW-128, `k8v4`) | `25.0%` (F1 `17.3`, `1019s`) | `71.5%` (**F1 `64.2`**, `759s`) | `66.5%` (F1 `60.5`, `784s`) | **`74.5%` (beats both RAGs!)** (F1 `56.5`, `871s`) |
+
+*(Note: On `Qwen3-0.6B` and `gpt-oss-20b`, MoKV beats both RAG baselines in Substring Accuracy with `+0` prompt tokens and zero external embedder, while prompt-injected RAG's `"Reference passage:"` framing nudges shorter bare-span extraction that raises precision-heavy Token F1; full per-model breakdowns and verbatim I/O samples are in [docs/evals/squad_v11.md](../docs/evals/squad_v11.md).)*

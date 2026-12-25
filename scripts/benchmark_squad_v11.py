@@ -4,7 +4,7 @@
   1. no_memory            (base LLM, 0 context)
   2. dense_embedding_rag  (sentence-transformers/all-MiniLM-L6-v2 top-1 text RAG)
   3. mokv_router_rag      (MoKVRouter top-1 text RAG)
-  4. mokv_int4_top1       (MoKV int4 KV experts, +0 prompt tokens, 100% prefix cache)
+  4. mokv_<quant>_top1    (MoKV quantized KV experts, +0 prompt tokens, 100% prefix cache)
 
 Usage:
     python scripts/benchmark_squad_v11.py --model google/gemma-4-E2B-it --limit 200

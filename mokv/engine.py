@@ -482,7 +482,7 @@ class TransformersMoKVEngine(BaseMoKVEngine):
         )
 
     def _derive_turn_header(self) -> tuple[str, list[int]]:
-        """Derive canonical user-turn header automatically from chat_template (exp56/exp59/exp61)."""
+        """Derive canonical user-turn header automatically from chat_template."""
         if getattr(self.tokenizer, "chat_template", None):
             marker = "__MOKV_ANCHOR__"
             rendered = self.tokenizer.apply_chat_template(
@@ -767,7 +767,7 @@ class TransformersMoKVEngine(BaseMoKVEngine):
         if not prompt_ids:
             return GenerateResult(text="", prompt_tokens=0, completion_tokens=0)
 
-        # Locate the final user message for clean user-only Step-0 routing & turn-interior split (exp59/62/66/70)
+        # Locate the final user message for clean user-only Step-0 routing & turn-interior split
         last_user_text = ""
         for m in reversed(msg_list):
             if m.get("role") == "user" and m.get("content"):

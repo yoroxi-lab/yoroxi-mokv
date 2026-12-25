@@ -108,8 +108,12 @@ Rolling Window (W=16) ──► [MoKV Router] ──► top_k 個の `.mokv` エ
   - `3,000` チャンク（`int4`, `8.26 GB`, エンコード `425.0 秒`）で全深度 0–100% わたり **`20/20 (100%)`** 想起・無関係 FP **`0/10`**・プロンプト増分 **`+0` tok（`30.0` tok）**・応答 **`0.339 秒`/問**（同一ルーター RAG `0.352 秒` より高速、`full_context` は 128K 上限で実行不可）。
 - **Reversal Curse（逆転の呪い）検証（`google/gemma-4-E2B-it`, 日英 30 事実）**：
   - `no_memory` が順 `0/30`・逆 `0/30` なのに対し、**`mokv_int4`** は **順 `30/30 (100%)`・逆 `30/30 (100%)`** を `+0` tok（`23.7` tok vs RAG `52.5` tok）で達成。
-- **第三者公開データセット評価 — Stanford SQuAD v1.1（200 問・Dense Embedding RAG 直接比較、[`docs/evals/squad_v11.ja.md`](../docs/evals/squad_v11.ja.md)）**：
-  - 4 記事・計 200 段落（1 記事あたり約 50 の類似段落）で、`no_memory` **`16.1` F1**（`24/200`）、`dense_embedding_rag`（`all-MiniLM-L6-v2`, 22M）**`61.5` F1**（`131/200`, `184.8` tok, `28.84 秒`）、`mokv_router_rag`（同一語彙ルーター・テキスト挿入）**`57.3` F1**（`119/200`, `146.0` tok, `26.97 秒`）、**`mokv_int4_top1`** **`57.8` F1**（`115/200`, **`28.4` tok (+0%)**, **`26.19 秒`**）— 同一ルーター RAG を上回る F1 と `-80.5%` のトークン削減・Prefix Cache 100% 維持を実証し、`all-MiniLM-L6-v2` との `+3.7` F1 差が純粋にリトリーバー Recall@1（`65.5%` vs `56.5%`）由来であることを切り分けた。
+- **第三者公開データセット評価 — Stanford SQuAD v1.1（200 問 × 3 モデル系統・Dense Embedding RAG 比較、[`docs/evals/squad_v11.ja.md`](../docs/evals/squad_v11.ja.md)）**：
+  - 4 記事・計 200 段落（1 記事あたり約 50 の類似段落）で `all-MiniLM-L6-v2`（22M）Dense RAG・同一ルーター RAG と直接比較：
+    - `google/gemma-4-E2B-it`（`int4`）：`mokv_int4_top1` **`57.8` F1**（`115/200`・**最速 `26.19 秒`**）> 同一ルーター RAG `57.3` F1（`26.97 秒`）vs Dense RAG `61.5` F1（`28.84 秒`）。
+    - `Qwen/Qwen3-0.6B`（`int4`, `--no-think`）：`mokv_int4_top1` **`84/200 (42.0%)`** 部分一致正答（Dense RAG `35.0%`・同一ルーター RAG `33.0%` の**双方を上回る**；F1 `26.1` vs `30.5`/`28.0`）。
+    - `openai/gpt-oss-20b`（20B MoE, `k8v4`）：`mokv_k8v4_top1` **`149/200 (74.5%)`** 部分一致正答（Dense RAG `71.5%`・同一ルーター RAG `66.5%` の**双方を上回る**；F1 `56.5` vs `64.2`/`60.5`、`no_memory` 比 `-149 秒` 短縮）。
+  - 3 系統すべてで **プロンプト `+0` tok・Prefix Cache 100% 維持・外部埋め込みモデルゼロ** を実証。
 
 ---
 
@@ -130,4 +134,4 @@ Rolling Window (W=16) ──► [MoKV Router] ──► top_k 個の `.mokv` エ
 | `v0.2.1` | 2026-12-25 | 厳格 `top_k=1` 3 ホップ逐次動的切替検証、自然文 Content-Token Filter A/B（`N=8` FP `4/10 → 0/10`、`N=1,000` 自然文 p95 `4.66×` 高速化）を追加。 |
 | `v0.3.0` | 2026-12-25 | 再現可能な 100 問 4 条件比較（`scripts/benchmark_100q_4way.py`、`top_k=1` で `99/100`・知識 `75/75`）、KV 量子化アブレーション（`int4`=`int8`=`fp16` 全一致 `95/100`・`2.60×` 圧縮）、連続数字トークン結合、Rank #1 末尾マウント順序、`architecture-agnostic` 表記明確化、および実機 Decode キャッシュ改善値（`+9.8%〜+12.1%`）の正直な訂正を反映。 |
 | `v0.3.1` (Zenodo v2) | 2026-12-25 | ライセンスを MIT＋非拘束のオープンサイエンス声明へ改定。`CHANGELOG.md` および論文内改訂履歴を追加。 |
-| `v0.5.0` | 2026-12-25 | 全ベンチマークを組み込み `TransformersMoKVEngine`（完全アイドル RTX 5060 Ti 16 GB・PCIe Gen 4 ×4・H2D `1.88 ms` p50）へ統一。`k8v4`（`K=int8, V=int4`）＆ハイブリッド Sliding-Window RoPE 整合（`openai/gpt-oss-20b`: 崩壊 `0/30`）、Linux v6.12 `net/tls/` 全 12 ファイル自律調査（3 条件 × 10 シード：`30% → 80%`・コンパクション `-62%`）、128K モデルでの 1,000,245 トークン想起（`20/20 = 100%`・FP `0/10`・`+0` tok・`0.339 秒`/問）、Reversal Curse（順 `30/30`・逆 `30/30`）、予備的疑似 2-bit/3-bit KV 検証（fake-quant・未実装：`int2` `99/100`・理論 `5.33×` 圧縮）、および公開データセット Stanford SQuAD v1.1 200 問 vs Dense Embedding RAG 比較（`docs/evals/squad_v11.ja.md`：`57.8` F1 vs 同一ルーター RAG `57.3` / `all-MiniLM-L6-v2` `61.5`）を反映。 |
+| `v0.5.0` | 2026-12-25 | 全ベンチマークを組み込み `TransformersMoKVEngine`（完全アイドル RTX 5060 Ti 16 GB・PCIe Gen 4 ×4・H2D `1.88 ms` p50）へ統一。`k8v4`（`K=int8, V=int4`）＆ハイブリッド Sliding-Window RoPE 整合・短プロンプトパディング（`openai/gpt-oss-20b`: 崩壊 `0/30`）、Linux v6.12 `net/tls/` 全 12 ファイル自律調査（3 条件 × 10 シード：`30% → 80%`・コンパクション `-62%`）、128K モデルでの 1,000,245 トークン想起（`20/20 = 100%`・FP `0/10`・`+0` tok・`0.339 秒`/問）、Reversal Curse（順 `30/30`・逆 `30/30`）、予備的疑似 2-bit/3-bit KV 検証（fake-quant・未実装：`int2` `99/100`・理論 `5.33×` 圧縮）、および公開データセット Stanford SQuAD v1.1 200 問 × 3 モデル系統比較（`docs/evals/squad_v11.ja.md`：`Gemma-4-E2B` `57.8` F1、`Qwen3-0.6B` `42.0%` > Dense RAG `35.0%`、`gpt-oss-20b` `74.5%` > Dense RAG `71.5%`）を反映。 |

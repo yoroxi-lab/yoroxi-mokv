@@ -311,7 +311,7 @@ class MoKVRouter:
                     state.active_raw_scores.clear()
             return RouteDecision([], True, self._dynamic_z0(max(1, len(entries))), 0.0, [])
 
-        # Content-token filtering & Step-0 sliding-window max-pool (exp68-exp73)
+        # Content-token filtering & Step-0 sliding-window max-pool
         w = self.config.window_tokens
         filtered_q = self._filter_tokens(query_token_ids)
         if not filtered_q:
@@ -551,7 +551,7 @@ class MoKVRouter:
         selected_ids = [c.mem_id for c in selected]
         abstained = len(selected_ids) == 0
 
-        # Update decode hysteresis state with empty-step grace period (exp41)
+        # Update decode hysteresis state with empty-step grace period
         if state is not None:
             if selected_ids:
                 state.active_ids = list(selected_ids)

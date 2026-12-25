@@ -284,7 +284,7 @@ class TestMoKV(unittest.TestCase):
     def test_content_token_filter_and_windowed_routing(self) -> None:
         from mokv.router import is_content_token
 
-        # English & Japanese content-token rules (exp69-exp72)
+        # English & Japanese content-token rules
         self.assertTrue(is_content_token("VEX_PULL"))
         self.assertTrue(is_content_token("プロトコル"))
         self.assertTrue(is_content_token("書込"))
@@ -345,6 +345,55 @@ class TestMoKV(unittest.TestCase):
             self.assertEqual(len(r2.stored_ids), 1)
             remaining = eng.store.list_ids(namespace="proj_a")
             self.assertEqual(remaining, r2.stored_ids)
+
+    def test_short_prompt_sliding_window_left_padding(self) -> None:
+        """Verify non-MoKV sliding-window layers left-pad neutral zero slots when prefix_len < sw - 1."""
+        try:
+            import torch
+            from transformers import PretrainedConfig
+            from transformers.cache_utils import DynamicCache  # noqa: F401
+        except ImportError:
+            self.skipTest("torch/transformers not installed")
+
+        from types import SimpleNamespace
+        from mokv.engine import TransformersMoKVEngine
+
+        eng = TransformersMoKVEngine.__new__(TransformersMoKVEngine)
+        eng._torch = torch
+        eng._kv_layer_set = set()  # lid=0 is a non-MoKV sliding-window layer
+        eng._layer_inv_freqs = {}
+        eng._inv_freq = np.ones((2,), dtype=np.float32)
+        eng._turn_header_ids = []
+        eng.kv_capacity = 512
+        eng.model = SimpleNamespace(
+            config=PretrainedConfig(
+                num_hidden_layers=1,
+                sliding_window=128,
+                layer_types=["sliding_attention"],
+            )
+        )
+
+        class _DummySnap:
+            seq_len = 80
+            kv_layers = []
+
+        eng._get_snapshot = lambda mid: _DummySnap()
+
+        prefix_len = 64
+        pk = torch.ones((1, 2, prefix_len, 4), dtype=torch.float32)
+        pv = torch.full((1, 2, prefix_len, 4), 2.0, dtype=torch.float32)
+        cache, total_mem = eng._build_turn_cache([(pk, pv)], ["m1"], prefix_len=prefix_len)
+
+        self.assertEqual(total_mem, 80)
+        layer0 = cache.layers[0]
+        # min(128 - 1, 64 + 80) == 127, matching DynamicSlidingWindowLayer.get_mask_sizes()
+        self.assertEqual(layer0.keys.shape[2], 127)
+        self.assertEqual(layer0.cumulative_length, 144)
+        kv_len, _kv_off = layer0.get_mask_sizes(query_length=23)
+        self.assertEqual(kv_len, 127 + 23)
+        # Left 63 padded slots are zero; right 64 slots preserve prefix_kv values
+        self.assertTrue(torch.all(layer0.values[:, :, :63, :] == 0.0).item())
+        self.assertTrue(torch.all(layer0.values[:, :, 63:, :] == 2.0).item())
 
 
 if __name__ == "__main__":
