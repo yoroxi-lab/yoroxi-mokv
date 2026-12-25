@@ -2,9 +2,17 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25616974.svg)](https://doi.org/10.5281/zenodo.25616974)
 
-> **Dynamic, architecture-agnostic external knowledge for LLMs — without lengthening prompts, breaking prefix caches, or retraining weights.**
+> **Dynamic, training-free, zero-embedding external memory for LLMs — read 1,000,000+ tokens on a 128K-context model and a single 16 GB consumer GPU, without lengthening prompts, breaking prefix caches, or hitting the Reversal Curse.**
 
-[日本語版 README はこちら (README.ja.md)](README.ja.md)
+[日本語版 README はこちら (README.ja.md)](README.ja.md) | [Full Benchmark Report (benchmarks/RESULTS.md)](benchmarks/RESULTS.md)
+
+### At a Glance (Measured on a Single Idle RTX 5060 Ti 16 GB)
+
+- **1,000,245 Tokens on a 128K-Context Model (`7.6×` Beyond Context Limit)**: **`20/20 (100%)`** recall across all 0–100% depths (EN + JA), **`0/10` FP**, **`+0` prompt tokens**, **`0.339 s`/query** (`full_context` impossible).
+- **Zero Reversal Curse (`A → B` & `B → A`)**: Store `"A is B"` once → **`30/30 (100%)` Forward** & **`30/30 (100%)` Reverse** with zero fine-tuning or `"B is A"` augmentation.
+- **Zero Training & Zero External Embedding Model / Vector DB**: No LoRA, no embedding model, no vector DB — just quantized `.mokv` KV files on disk (`int4` / `k8v4` / `int8` / `fp16`), instant add & exact unlearning (`rm <id>.mokv`).
+- **100% Immutable Prefill & Prefix Cache**: Prompt length never grows (`+0` tokens); prefix-cache trees stay 100% intact.
+- **Autonomous Multi-File Kernel Audit (16 GB GPU, 2K Context Budget)**: Over all 12 files (`7,359` lines) of Linux v6.12 `net/tls/` (`openai/gpt-oss-20b` + `k8v4`, 30 sessions), MoKV boosts vulnerable transmit-function discovery **`30% → 80% (2.67×)`** while cutting auto-compactions by **`-62%`**.
 
 ---
 
@@ -12,11 +20,15 @@
 
 Traditional ways of giving LLMs new knowledge all carry structural trade-offs:
 
-| Approach | Prompt Bloat | Prefix Cache Invalidation | Fine-Tuning Required | Instant Forget / Overwrite |
-|---|:---:|:---:|:---:|:---:|
-| **RAG / Prompt Injection** | Yes (grows with context) | Yes (every retrieval mutates prompt) | No | Easy |
-| **LoRA / Fine-Tuning** | No | No | Yes (GPU hours) | Hard |
-| **MoKV (Unified Split-KV)** | **No (0 extra prompt tokens)** | **No (100% immutable prefill)** | **No (zero training)** | **Instant (`rm <id>.mokv`)** |
+| Capability | RAG / Prompt Injection | LoRA / Fine-Tuning | **MoKV (Unified Split-KV)** |
+|---|:---:|:---:|:---:|
+| **Prompt Bloat** | Yes (grows with context) | No | **No (`+0` prompt tokens)** |
+| **Prefix Cache Intact** | No (mutates prompt) | Yes | **Yes (100% immutable prefill)** |
+| **Zero Training / Fine-Tuning** | Yes | No (GPU hours) | **Yes (zero training)** |
+| **Zero External Embedding / Vector DB** | No (needs embedder + DB) | Yes | **Yes (self-contained `.mokv` files)** |
+| **Zero Reversal Curse (`B → A`)** | Yes | No (fails without augmentation) | **Yes (`30/30 = 100%` Reverse)** |
+| **Exceeds Model Max Context (1M on 128K)** | Partial (prompt still grows) | Yes | **Yes (`1,000,245` tok, `20/20 = 100%`)** |
+| **Instant Exact Unlearning** | Easy | Hard | **Instant (`rm <id>.mokv`)** |
 
 **Unified Split-KV MoKV** stores knowledge as quantized, RoPE-aligned **`.mokv`** KV-cache experts on disk. During inference:
 1. **Prefill stays completely untouched** — prompt tokens and prefix-cache trees are never mutated.
