@@ -20,6 +20,7 @@ All benchmarks below were run exclusively on **`yoroxi-mokv`'s built-in Python/P
 5. [Autonomous Multi-File Agent Audit — Linux v6.12 `net/tls/` (3-Way, 30 Sessions)](#5-autonomous-multi-file-agent-audit--linux-v612-nettls-3-way-ablation-10-seeds--30-sessions)
 6. [1,000,000-Token Corpus on a 128K-Context Model (Single 16 GB GPU)](#6-1000000-token-corpus-on-a-128k-context-model-single-16-gb-consumer-gpu)
 7. [Reversal Curse Avoidance (`A -> B` vs `B -> A`, 30 Bilingual Facts)](#7-reversal-curse-avoidance-a---b-vs-b---a-30-bilingual-facts)
+8. [Third-Party Public Dataset: Stanford SQuAD v1.1 (200 Q vs Dense Embedding RAG)](#8-third-party-public-dataset-stanford-squad-v11-200-q-vs-dense-embedding-rag)
 
 ---
 
@@ -97,7 +98,7 @@ Compares the three `.mokv` storage formats on the exact same 100-question benchm
 | `int8` (`INT8_PER_ROW`) | 95/100 | 71/75 (94.7%) | 0/15 | 22.33 MB | 1.74× smaller | 18.25 s |
 | `fp16` (`FP16`) | 95/100 | 71/75 (94.7%) | 0/15 | 38.88 MB | 1.00× | 18.28 s |
 
-**Takeaway**: `int4` matches `fp16` accuracy identically (`95/100`) while cutting `.mokv` disk footprint by **2.60×**.
+**Takeaway**: `int4` matches `fp16` accuracy identically (`95/100`) while cutting `.mokv` disk footprint by **2.60×**. *(Follow-up low-bit ablation at `top_k=1` on the same 100-Q suite further confirmed **zero accuracy loss** all the way down to **2-bit asymmetric group-32 KV (`int2`)**: `fp16` = `k8v4` = `int4` = `int3` = `k4v2` = `k3v2` = `int2` at **`99/100`** / **`75/75`**, with `int2` reducing raw KV size by **`5.33×`** vs `fp16`.)*
 
 ---
 
@@ -228,3 +229,16 @@ Unlike weight-based Fine-Tuning / LoRA — which update autoregressive weights l
 |---|---:|---:|
 | `no_memory` | 0/30 (EN 0/20, JA 0/10) | 0/30 (EN 0/20, JA 0/10) |
 | **`mokv_int4` (`top_k=1`)** | **30/30 (100%: EN 20/20, JA 10/10)** | **30/30 (100%: EN 20/20, JA 10/10)** |
+
+---
+
+## 8. Third-Party Public Dataset: Stanford SQuAD v1.1 (200 Q vs Dense Embedding RAG)
+
+Dedicated reproducibility report: **[docs/evals/squad_v11.md](../docs/evals/squad_v11.md)** ([日本語版](../docs/evals/squad_v11.ja.md)) | **Reproduce**: `python scripts/benchmark_squad_v11.py --model google/gemma-4-E2B-it --limit 200` | **Raw Data**: [benchmark_squad_v11_200q.json](raw/benchmark_squad_v11_200q.json)
+
+| Condition (`google/gemma-4-E2B-it`, 200 SQuAD v1.1 dev Qs) | Substring Acc | Token F1 | Mean Prompt Tok | Total Wall (200q) | Prefix Cache Intact? |
+|---|---:|---:|---:|---:|:---:|
+| `no_memory` | 24/200 (12.0%) | 16.1 | 28.4 | 23.11 s | Yes |
+| `dense_embedding_rag` (`all-MiniLM-L6-v2`) | **131/200 (65.5%)** | **61.5** | 184.8 (+551%) | 28.84 s | No |
+| `mokv_router_rag` (same `MoKVRouter` text) | 119/200 (59.5%) | 57.3 | 146.0 (+414%) | 26.97 s | No |
+| **`mokv_int4_top1`** (`.mokv` KV, `+0` tok) | **115/200 (57.5%)** | **57.8** | **28.4 (+0%)** | **26.19 s (faster than both RAGs)** | **Yes (100%)** |
