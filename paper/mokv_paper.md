@@ -83,14 +83,24 @@ Prompts contain **only** metadata anchors (`file`, `file_id`, `updated_at` — z
 | `mokv_on` (folded + `.mokv`) | `472–480` (**-45.8%**) | **PASS (`exit=0`)** | **PASS (`256/4096`)** | **`2/3 (66.7%)`** |
 | `full_prompt` (upper bound) | `873–881` | PASS | PASS | `3/3 (100%)` |
 
-### 2.5 Non-Coding 2-Hop QA, 10,000-Expert Scaling, and Runtime Overhead (v0.2.0)
+### 2.5 100-Question 4-Way Benchmark, Quantization Ablation, Scaling & Latency (v0.3.0)
 
-- **Non-Coding 2-Hop & Strict `top_k=1` 3-Hop Bilingual QA (`Gemma-4-E2B-it`, `int4` `.mokv`)**: Across 4 non-coding 2-hop chains (oceanography, history, battery industry, and Japanese Arctic research) where prompts never mention the bridge entity, `mokv_off` scores **0/4 (0%)** while `mokv_on` (`top_k=2`) achieves **4/4 (100%)** (10/10 fact keywords) and **3/3 (100%)** on single-hop bilingual QA. Under strict `top_k=1` 3-hop chains, true mid-decode sequential switching (`h3 -> h1 -> h2 -> h3`) is observed within a single generation, while also exposing why `top_k=2` is preferable when multi-part prompts trigger recency bias at step 0.
-- **10,000-Expert Bank Scaling & Content-Token Filter (`scripts/benchmark_scale_n10000.py`)**: With inverted-index pruning, matched-candidate background-std guarding, a `log10(N)` raw-score floor, and `content_token_filter=True`:
-  - `N = 8` natural-language bilingual bank: `content_token_filter=True` eliminates unrelated false positives (**4/10 → 0/10**) with **8/8 (100%)** recall preserved.
-  - `N = 1,000` (code + prose): **100% Recall@1**, **0% stale `v1` co-activation**, **0% FP**, **0.065 ms** p50 / **0.123 ms** p95 on prose (**4.66× faster p95** than unfiltered) and **0.56 ms** p50 on dense code.
-  - `N = 10,000`: **10/10 (100%) Recall@1**, **0% stale `v1` co-activation**, **3/20 (15%) FP** (down from 20/20 unguarded), **8.81 ms** p50 routing latency (pure Python).
-- **Live Server Latency Breakdown (`Gemma-4-26B-A4B-it` Q4_G32, Intel Arc Pro B70)**: Prefill TTFT overhead is **< 0.1%** (`52.324s -> 52.316s` at ~1,800 tokens), confirming prefill immutability. Adding a 4,096-entry FIFO projected token embedding cache eliminates the per-step `W_e` dequantization overhead completely: decode throughput recovers from **-50.6% (`26.2 tok/s`) to ~0% overhead (`39.08 -> 39.80 tok/s` at ~1,800t; `41.39 -> 42.72 tok/s` at ~600t, `-0.9%` with ROMA enabled)**.
+- **100-Question Independent 4-Way Benchmark (`Gemma-4-E2B-it`, 75 active experts: 40 single-fact EN/JA, 20 confusable near-duplicates, 15 `v1 -> v2` overwrites, 10 post-forget checks, 15 unrelated queries)**:
+  - `no_memory`: **24/100** (`0/75` knowledge), `27.5` prompt tokens, `46.38s` total wall.
+  - `rag_top2` (identical retriever): **99/100** (`75/75` knowledge), `68.3` prompt tokens (+148%), `20.13s` total wall.
+  - **`mokv_int4` (`top_k=1`)**: **99/100** (**`75/75 = 100%`** knowledge: `40/40` single-fact, `20/20` confusable, `15/15` overwrite with 0 stale `v1`, `10/10` exact unlearning, `0/15` unrelated FP), **`27.5` prompt tokens (+0%)**, **`18.09s` total wall (1.11× faster than RAG, 3.04× faster than Full-Context)**.
+  - `mokv_int4` (`top_k=2`, `secondary_ratio=0.65`): **95/100** (`71/75` knowledge, `0/15` FP), `18.19s`.
+  - `full_context`: **97/100** (`74/75` knowledge, `19/20` confusable, `13/15` unrelated), `2,364.5` prompt tokens (+8,500%), `55.02s`.
+- **KV Quantization Ablation (`fp16` vs `int8` vs `int4`, same 100-question benchmark)**:
+  - `int4` (`INT4_G32`): **95/100**, **14.94 MB** (**2.60× smaller** than `fp16`), `18.19s`.
+  - `int8` (`INT8_PER_ROW`): **95/100**, `22.33 MB` (`1.74×` smaller), `18.25s`.
+  - `fp16` (`FP16`): **95/100**, `38.88 MB`, `18.28s`. (**0.0% accuracy degradation** from `fp16 -> int4`.)
+- **Non-Coding 2-Hop & Strict `top_k=1` 3-Hop Bilingual QA (`Gemma-4-E2B-it`, `int4`)**: Across 4 non-coding 2-hop chains where prompts never mention the bridge entity, `mokv_off` scores **0/4 (0%)** while `mokv_on` (`top_k=2`) achieves **4/4 (100%)** (10/10 fact keywords). Under strict `top_k=1` 3-hop chains, true mid-decode sequential switching (`h3 -> h1 -> h2 -> h3`) is observed within a single generation.
+- **10,000-Expert Bank Scaling & Content-Token Filter (`scripts/benchmark_scale_n10000.py`)**:
+  - `N = 8` natural-language bilingual bank: `content_token_filter=True` cuts unrelated FP from **4/10 -> 0/10** with **8/8 (100%)** recall preserved.
+  - `N = 1,000` prose: **100% Recall**, **0% FP**, **0.065 ms** p50 / **0.123 ms** p95 (**4.66× faster p95** than unfiltered).
+  - `N = 10,000` code: **10/10 (100%) Recall@1**, **0% stale `v1` co-activation**, **3/20 (15%) FP**, **8.81 ms** p50 (pure Python).
+- **Live Server Latency Breakdown (`Gemma-4-26B-A4B-it` Q4_G32, Intel Arc Pro B70)**: Prefill TTFT overhead is **< 0.2%** (`1.751s -> 1.753s`), confirming prefill immutability. Adding a 4,096-entry FIFO token-embedding cache improves active-MoKV decode throughput by **+9.8% to +12.1%** (`27.78 -> 30.49 tok/s` without ROMA; `24.82 -> 27.82 tok/s` with ROMA vs `56.34 tok/s` off), isolating the remaining ~15 ms/step overhead to GPU external-KV transfer / split-KV attention dispatch.
 
 ---
 

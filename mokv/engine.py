@@ -646,6 +646,10 @@ class TransformersMoKVEngine(BaseMoKVEngine):
             mem_slices.append((snap, take))
             total_mem += take
 
+        # Mount rank #1 LAST (closest to query tokens) so positional recency aligns
+        # with router rank while preserving rank-#1 priority for kv_capacity budgeting.
+        mem_slices.reverse()
+
         h_len = len(self._turn_header_ids)
         layer_maps = [{l.layer_id: l for l in snap.kv_layers} for snap, _ in mem_slices]
         for lid, (pk, pv) in enumerate(prefix_kv):

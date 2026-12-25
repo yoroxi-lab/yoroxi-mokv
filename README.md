@@ -2,7 +2,7 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25616974.svg)](https://doi.org/10.5281/zenodo.25616974)
 
-> **Dynamic, model-agnostic external knowledge for LLMs — without lengthening prompts, breaking prefix caches, or retraining weights.**
+> **Dynamic, architecture-agnostic external knowledge for LLMs — without lengthening prompts, breaking prefix caches, or retraining weights.**
 
 [日本語版 README はこちら (README.ja.md)](README.ja.md)
 
@@ -21,7 +21,7 @@ Traditional ways of giving LLMs new knowledge all carry structural trade-offs:
 **Unified Split-KV MoKV** stores knowledge as quantized, RoPE-aligned **`.mokv`** KV-cache experts on disk. During inference:
 1. **Prefill stays completely untouched** — prompt tokens and prefix-cache trees are never mutated.
 2. **Decode dynamically routes `.mokv` experts** — just like MoE routes FFN experts per token, MoKV routes only the relevant `top_k` `.mokv` experts (typically 1–2) into a small fixed KV reserve bank at decode time.
-3. **Model-agnostic & format-generic** — works across dense, MoE, and hybrid Transformer architectures (e.g., Qwen, Gemma, Llama) and supports `int4`, `int8`, and `fp16` `.mokv` storage.
+3. **Architecture-agnostic & format-generic** — works across dense, MoE, and hybrid Transformer architectures (e.g., Qwen, Gemma, Llama) and supports `int4`, `int8`, and `fp16` `.mokv` storage. (Each `.mokv` binary is strictly bound to its originating model via `model_identify`; migrating across models uses lossless `mokv export` / `mokv import` from UTF-8 sidecars.)
 
 ---
 
