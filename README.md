@@ -29,6 +29,9 @@
 | **Zero Reversal Curse (`B → A`)** | Yes | No (needs augmentation) | **Yes (`30/30 = 100%` Reverse)** |
 | **Exceeds Model Max Context (1M on 128K)** | Partial (prompt grows) | Yes | **Yes (`1,000,245` tok, `20/20`)**\* |
 | **Instant Exact Unlearning** | Easy | Hard | **Instant (`rm <id>.mokv`)** |
+| **Single-Use / Throwaway Doc Cost** | **Best (no upfront encode)** | Poor (training) | Higher (one-time `.mokv` encode) |
+| **Model Portability & Storage Size** | **High (compact raw text)** | Low (model-bound) | Model-bound (re-encode on switch; larger than text) |
+| **Paraphrased Recall (Lexical Alone)** | **Strong (Dense embedder)** | N/A | Trails Dense RAG (closable with dense/hybrid router) |
 
 *\*Targeted recall across a large library, not simultaneous full-corpus summarization.*
 
