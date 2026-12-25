@@ -18,7 +18,7 @@ All notable changes to `yoroxi-mokv` and the accompanying MoKV technical report 
 
 ### Changed / Corrected
 - Clarified `"model-agnostic"` -> **`"architecture-agnostic"`** across README and paper (noting `.mokv` binaries are strictly model-bound via `model_identify`, with lossless cross-model migration via `mokv export` / `mokv import`).
-- **Honest Latency Correction**: Corrected an earlier live-server benchmark measurement where a wrong API field name left active MoKV routing disabled during decode. Verified true active-MoKV decode speedup from 4,096-entry token-embedding caching as **+9.8% to +12.1%** (`27.78 -> 30.49 tok/s` without ROMA; `24.82 -> 27.82 tok/s` with ROMA vs `56.34 tok/s` off), isolating the remaining ~15 ms/step overhead to GPU external-KV transfer / split-KV dispatch.
+- **Honest Latency Correction**: Corrected an earlier live-server benchmark measurement where a wrong API field name left active MoKV routing disabled during decode. Verified true active-MoKV decode speedup from 4,096-entry token-embedding caching as **+9.8%** (`27.78 -> 30.49 tok/s` vs `56.34 tok/s` off), isolating the remaining ~15 ms/step overhead to GPU external-KV transfer / split-KV dispatch.
 
 ## [0.2.1] — 2026-12-25
 
