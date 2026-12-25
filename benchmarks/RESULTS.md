@@ -166,3 +166,47 @@ Tests a realistic coding agent (`ls` / `grep` / `read`, up to 10 steps) autonomo
 - **① vs ② (Compaction Rescue)**: Under identical 2K auto-compaction (~3.4–3.5 compactions/session), adding `.mokv (k8v4)` boosts vulnerable transmit-function identification from **30% → 80% (`2.67×`)** (`tls_sw_sendmsg_locked` **20% → 60%**, `3.0×`).
 - **② vs ③ (Zero-Code-in-Context)**: Even when `read` puts **zero source code** into the prompt, `mokv_on_folded` matches the **80% (`8/10`)** vulnerable-function discovery rate while cutting auto-compactions by **-62%** (`3.40 → 1.30`).
 - **Stability**: **0/30** garbled outputs across all 30 autonomous multi-turn sessions on a hybrid sliding-window (`window=128`) + full-attention 20B MoE model.
+
+---
+
+## 6. 1,000,000-Token Corpus on a 128K-Context Model (Single 16 GB Consumer GPU)
+
+Demonstrates reading a **1,000,245-token non-repeating corpus** (`7.6×` larger than the model's hard `131,072`-token context limit) on a single `16 GB` consumer GPU (`google/gemma-4-E2B-it`, `INT4_G32`) with `+0` extra prompt tokens.
+
+- **Corpus & Encoding**: `3,000` unique multi-domain technical reports (~333 tokens/chunk, kept `< sliding_window=512`), totaling **`1,000,245` tokens** → **`8.26 GB`** on disk (`int4`), encoded once in **`425.02 s`** (`2,353 tok/s`).
+- **Sample Stored Document (Depth 0–10%)**:
+  > `[Report DOC-00076 | Sector: Hydrology | Campaign: 2022-Q1]` ... `CRITICAL RECORD: Expedition Borealis-01 discovered crystalline compound Auralite-101.`
+- **Sample Stored Document (Depth 80–90%, Japanese)**:
+  > `重要記録：深海探査機カイコウ17号がマリアナ海溝で採取した新鉱物は「アビサライト17」である。`
+- **Sample Questions & Measured Outputs**:
+  - *"According to the archive, what did Expedition Borealis-01 find or measure?"* → `no_memory`: misses (`0/20`) | `mokv_int4`: **`Auralite-101`**
+  - *"深海探査機カイコウ17号について、マリアナ海溝で採取した新鉱物は何ですか？"* → `no_memory`: misses (`0/20`) | `mokv_int4`: **`アビサライト17`**
+- **Raw Data**: [benchmark_1m_tokens_gemma4e2b.json](raw/benchmark_1m_tokens_gemma4e2b.json)
+
+| Condition | Needle Recall (20, All 10 Deciles 0–100%) | Unrelated Acc (10) | Unrelated FP (10) | Mean Prompt Tok | Mean Query Wall |
+|---|---:|---:|---:|---:|---:|
+| `full_context` (1M tokens) | **IMPOSSIBLE** (`1M > 128K` max context & `> 16 GB` VRAM) | — | — | 1,000,245 | — |
+| `no_memory` | 0/20 (0%) | 9/10 | 0/10 | 30.0 | 0.374 s |
+| `rag_top1` (same router) | 20/20 (100%) | 9/10 | 0/10 | 268.9 (+796%) | 0.352 s |
+| **`mokv_int4` (`top_k=1`)** | **20/20 (100%, 2/2 every decile)** | **9/10** | **0/10 (0%)** | **30.0 (+0%)** | **0.339 s (fastest)** |
+
+*(Scope note: MoKV dynamically routes `top_k` relevant chunks per query; this benchmark evaluates targeted recall and unrelated-query rejection across 1M tokens, not single-pass dense summarization of all 1M tokens simultaneously.)*
+
+---
+
+## 7. Reversal Curse Avoidance (`A -> B` vs `B -> A`, 30 Bilingual Facts)
+
+Unlike weight-based Fine-Tuning / LoRA — which update autoregressive weights left-to-right and famously fail on reverse queries (*"A is B"* does not generalize to *"B is A"*) — MoKV stores the full sentence KV cache and routes symmetrically on any content token (`A` or `B`).
+
+- **Model**: `google/gemma-4-E2B-it` (`INT4_G32`, `top_k=1`)
+- **Stored Fact Example (Forward-Only, 1 sentence)**:
+  - EN: `"Deep-sea probe Aurelia-9 discovered the rare mineral Veridite."`
+  - JA: `"惑星探査機ミライ7号は未知の化合物「クリオフェリン」を検出した。"`
+- **Queries Tested (Zero `"B is A"` data augmentation)**:
+  - Forward: *"What rare mineral did deep-sea probe Aurelia-9 discover?"* → **`Veridite`**
+  - Reverse: *"Which deep-sea probe discovered the rare mineral Veridite?"* → **`Aurelia-9`**
+
+| Condition | Forward (`A -> B`, 30 Qs) | Reverse (`B -> A`, 30 Qs) |
+|---|---:|---:|
+| `no_memory` | 0/30 (EN 0/20, JA 0/10) | 0/30 (EN 0/20, JA 0/10) |
+| **`mokv_int4` (`top_k=1`)** | **30/30 (100%: EN 20/20, JA 10/10)** | **30/30 (100%: EN 20/20, JA 10/10)** |
