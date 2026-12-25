@@ -440,7 +440,7 @@ def add_serve_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--quant",
         default="int4",
-        choices=["int4", "int8", "fp16"],
+        choices=["int4", "k8v4", "int8", "fp16"],
         help="On-disk `.mokv` KV quantization format",
     )
     parser.add_argument("--device", default="auto", help="PyTorch device / device_map")

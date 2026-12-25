@@ -328,7 +328,7 @@ def main(argv: list[str] | None = None) -> int:
     p_rem.add_argument("--store", default="./mokv_store")
     p_rem.add_argument("--model", default="")
     p_rem.add_argument("--mock", action="store_true")
-    p_rem.add_argument("--quant", default="int4", choices=["int4", "int8", "fp16"])
+    p_rem.add_argument("--quant", default="int4", choices=["int4", "k8v4", "int8", "fp16"])
     p_rem.set_defaults(func=cmd_remember)
 
     # list
@@ -374,7 +374,7 @@ def main(argv: list[str] | None = None) -> int:
     p_im.add_argument("--store", default="./mokv_store")
     p_im.add_argument("--model", default="")
     p_im.add_argument("--mock", action="store_true")
-    p_im.add_argument("--quant", default="int4", choices=["int4", "int8", "fp16"])
+    p_im.add_argument("--quant", default="int4", choices=["int4", "k8v4", "int8", "fp16"])
     p_im.add_argument("--namespace", default=None)
     p_im.add_argument("--endpoint", default="")
     p_im.set_defaults(func=cmd_import)

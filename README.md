@@ -122,7 +122,7 @@ mokv import memories.jsonl --model google/gemma-4-E2B-it --store ./work/new_stor
 ```
 yoroxi-mokv/
 ├── mokv/
-│   ├── format.py      # .mokv (YRNKV002 v2) binary reader/writer + int4/int8/fp16 + RoPE shift
+│   ├── format.py      # .mokv (YRNKV002 v2) binary reader/writer + int4/k8v4/int8/fp16 + RoPE shift
 │   ├── store.py       # Sharded disk store + sidecar metadata + write-time superseding
 │   ├── router.py      # Model-agnostic IDF + Hidden-State router (Hysteresis + MMR + Novelty)
 │   ├── chunker.py     # <|yoroxi_block|> boundary-aware chunker & write gate
@@ -135,14 +135,17 @@ yoroxi-mokv/
 │   ├── mokv_paper.md    # Markdown preview of the paper (English)
 │   └── mokv_paper.ja.md # Markdown preview of the paper (Japanese)
 ├── scripts/
-│   ├── benchmark_100q_4way.py    # Reproducible 100-Q 4-way (RAG vs MoKV) & quant ablation benchmark
-│   ├── benchmark_scale_n10000.py # Zero-GPU N=12..10,000 router scaling & latency benchmark
-│   ├── demo_coding_recall.py     # Multi-turn coding recall & prompt-reduction demo
-│   └── verify_format_compat.py   # Binary `.mokv` round-trip verification across quant formats
+│   ├── benchmark_100q_4way.py     # Reproducible 100-Q 4-way (RAG vs MoKV) & quant ablation benchmark
+│   ├── benchmark_scale_n10000.py  # Zero-GPU N=12..10,000 router scaling & latency benchmark
+│   ├── benchmark_ktls_10trials.py # Linux v6.12 net/tls/tls_sw.c encoding & PCIe H2D latency benchmark
+│   ├── benchmark_net_tls_agent.py # 3-way autonomous multi-file agent audit over Linux v6.12 net/tls/
+│   ├── benchmark_1m_tokens.py     # 1,000,000-token corpus recall benchmark on a 128K-context model
+│   ├── benchmark_reversal_curse.py# Bidirectional A->B vs B->A Reversal Curse benchmark (30 facts)
+│   ├── demo_coding_recall.py      # Multi-turn coding recall & prompt-reduction demo
+│   └── verify_format_compat.py    # Binary `.mokv` round-trip verification across quant formats
 ├── benchmarks/
-│   ├── RESULTS.md              # Full benchmark report (English: hardware, models, tables, raw JSON)
+│   ├── RESULTS.md              # Full benchmark report (English: hardware, PCIe, tables, raw JSON)
 │   ├── RESULTS.ja.md           # Full benchmark report (Japanese)
-│   ├── assets/                 # Rendered visual benchmark screenshots
 │   └── raw/                    # Reproducible raw JSON benchmark outputs
 ├── docs/
 │   ├── architecture.md          # Unified Split-KV MoKV architecture & routing parameters

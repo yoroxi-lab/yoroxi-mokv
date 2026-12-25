@@ -395,7 +395,7 @@ def add_repl_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--workspace", default=".", help="Workspace root directory")
     parser.add_argument("--store", default="./work/repl_store", help=".mokv store dir")
     parser.add_argument(
-        "--quant", default="int4", choices=["int4", "int8", "fp16"]
+        "--quant", default="int4", choices=["int4", "k8v4", "int8", "fp16"]
     )
     parser.add_argument("--device", default="auto")
     parser.add_argument("--namespace", default="repl")

@@ -2,6 +2,19 @@
 
 All notable changes to `yoroxi-mokv` and the accompanying MoKV technical report are documented in this file.
 
+## [0.5.0] — 2026-12-25
+
+### Added
+- **Mixed-Precision `k8v4` `.mokv` Format (`QuantFormat.K8V4 = 4`)** (`mokv/format.py`, `mokv/cli.py`, `mokv/repl.py`, `mokv/server.py`, `docs/mokv_format.md`): Quantizes `K` as `INT8_PER_ROW` and `V` as `INT4_G32`, fully backward-compatible with `YRNKV002` v2.
+- **Hybrid Sliding-Window RoPE Alignment** (`mokv/engine.py`): Automatically binds MoKV to `full_attention` layers on hybrid models with small sliding windows (`sliding_window <= 256`, e.g., `openai/gpt-oss-20b`), analytically RoPE-shifts non-MoKV sliding-window prefix KV by `+total_mem`, and passes explicit `position_ids` — eliminating mid-decode garbling (`0/30` garbled sessions).
+- **100% Built-In-Engine Reproducible Benchmark Suite (`benchmarks/RESULTS.md` & `RESULTS.ja.md`)**:
+  - Removed all external-server measurements; standardized strictly on `yoroxi-mokv`'s built-in `TransformersMoKVEngine` on a dedicated idle consumer GPU (`RTX 5060 Ti 16 GB`, `PCIe Gen 4 ×4`).
+  - **PCIe Gen 4 ×4 H2D Transfer & Large-File Encoding** (`scripts/benchmark_ktls_10trials.py`): `2,790`-line Linux v6.12 `net/tls/tls_sw.c` encoded in `8.41 s` (`-99.64%` prompt), `1.88 ms` p50 PCIe H2D KV transfer (`3.75 GB/s` effective).
+  - **Autonomous Multi-File Agent Audit over Linux v6.12 `net/tls/`** (`scripts/benchmark_net_tls_agent.py`, `openai/gpt-oss-20b` MXFP4 + `k8v4`, 3-way × 10 seeds = 30 sessions): Vulnerable transmit-function discovery **`3/10 (30%)` → `8/10 (80%, 2.67×)`** for both `mokv_on_hybrid` and `mokv_on_folded` (zero raw code in context from `read`, `-62%` compactions).
+  - **1,000,245-Token Corpus on a 128K-Context Model** (`scripts/benchmark_1m_tokens.py`, `google/gemma-4-E2B-it`, single 16 GB GPU): **`20/20 (100%)`** needle recall across all 10 depth deciles (`0%..100%`), `0/10` FP, `+0` prompt tokens, `0.339 s`/query.
+  - **Reversal Curse Avoidance** (`scripts/benchmark_reversal_curse.py`, 30 bilingual facts): **`30/30 (100%)` Forward** and **`30/30 (100%)` Reverse** with zero fine-tuning or `"B is A"` augmentation.
+  - Added dark/light-mode Star History chart to `README.md` / `README.ja.md` and newcomer Quick Navigation TOC + term explanations to `RESULTS.md` / `RESULTS.ja.md`.
+
 ## [0.4.0] — 2026-12-25
 
 ### Added
