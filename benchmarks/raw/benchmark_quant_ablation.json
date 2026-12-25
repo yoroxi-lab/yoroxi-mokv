@@ -1,0 +1,120 @@
+{
+  "model": "google/gemma-4-E2B-it",
+  "n_questions": 100,
+  "results": [
+    {
+      "condition": "mokv_int4",
+      "overall_100": "95/100",
+      "knowledge_75": "71/75",
+      "knowledge_pct": 94.7,
+      "by_category": {
+        "single_fact": {
+          "pass": 36,
+          "total": 40,
+          "leak": 0
+        },
+        "confusable": {
+          "pass": 20,
+          "total": 20,
+          "leak": 0
+        },
+        "overwrite": {
+          "pass": 15,
+          "total": 15,
+          "leak": 0
+        },
+        "forget": {
+          "pass": 10,
+          "total": 10,
+          "leak": 0
+        },
+        "unrelated": {
+          "pass": 14,
+          "total": 15,
+          "leak": 0
+        }
+      },
+      "unrelated_fp": "0/15",
+      "mean_prompt_tokens": 27.5,
+      "median_wall_s": 0.124,
+      "total_wall_s": 18.19,
+      "disk_mb": 17.95
+    },
+    {
+      "condition": "mokv_int8",
+      "overall_100": "95/100",
+      "knowledge_75": "71/75",
+      "knowledge_pct": 94.7,
+      "by_category": {
+        "single_fact": {
+          "pass": 36,
+          "total": 40,
+          "leak": 0
+        },
+        "confusable": {
+          "pass": 20,
+          "total": 20,
+          "leak": 0
+        },
+        "overwrite": {
+          "pass": 15,
+          "total": 15,
+          "leak": 0
+        },
+        "forget": {
+          "pass": 10,
+          "total": 10,
+          "leak": 0
+        },
+        "unrelated": {
+          "pass": 14,
+          "total": 15,
+          "leak": 0
+        }
+      },
+      "unrelated_fp": "0/15",
+      "mean_prompt_tokens": 27.5,
+      "median_wall_s": 0.124,
+      "total_wall_s": 18.25,
+      "disk_mb": 26.83
+    },
+    {
+      "condition": "mokv_fp16",
+      "overall_100": "95/100",
+      "knowledge_75": "71/75",
+      "knowledge_pct": 94.7,
+      "by_category": {
+        "single_fact": {
+          "pass": 36,
+          "total": 40,
+          "leak": 0
+        },
+        "confusable": {
+          "pass": 20,
+          "total": 20,
+          "leak": 0
+        },
+        "overwrite": {
+          "pass": 15,
+          "total": 15,
+          "leak": 0
+        },
+        "forget": {
+          "pass": 10,
+          "total": 10,
+          "leak": 0
+        },
+        "unrelated": {
+          "pass": 14,
+          "total": 15,
+          "leak": 0
+        }
+      },
+      "unrelated_fp": "0/15",
+      "mean_prompt_tokens": 27.5,
+      "median_wall_s": 0.125,
+      "total_wall_s": 18.28,
+      "disk_mb": 46.71
+    }
+  ]
+}

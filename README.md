@@ -25,6 +25,21 @@ Traditional ways of giving LLMs new knowledge all carry structural trade-offs:
 
 ---
 
+## Benchmark Highlights
+
+Full methodology, models, reproduction commands, and raw JSON outputs are published in [benchmarks/RESULTS.md](benchmarks/RESULTS.md).
+
+- **100-Question 4-Way & 10-Seed Reproducibility (`google/gemma-4-E2B-it`, 1,000 queries at `T=0.2`)**: `mokv_int4` (`top_k=1`) achieves **`99.00 ± 0.00 / 100`** (**`750/750 = 100%`** knowledge recall, **`0/150 = 0%`** unrelated FP, **`0`** stale `v1` leaks, **`100%`** exact unlearning) at **+0 prompt tokens**, running faster than both same-retriever RAG (`18.09s` vs `20.13s`) and Full-Context (`55.02s`).
+- **Zero-Loss `int4` Quantization**: `int4` (`14.94 MB`), `int8` (`22.33 MB`), and `fp16` (`38.88 MB`) achieve identical **`95/100`** accuracy (`2.60×` disk savings).
+- **Linux v6.12 `net/tls/tls_sw.c` (2,790 lines, 10 trials, -99.4% prompt)**: `mokv_on` doubles target function identification (`8/10` vs `4/10` off) and identifies both vulnerable symbols in `4/10` vs `0/10` off.
+- **Autonomous Visual Self-Correction (`Browser -> Vision -> Self-Fix -> .mokv`) & 3-Seed Voxel Pagoda (`3/3` vs `1/3` valid Chrome renders)**:
+
+| Before Autonomous Self-Fix (Vision QA: `FAIL`) | After Autonomous Self-Fix (Vision QA: `PASS`) |
+|---|---|
+| ![Before](benchmarks/assets/visual_self_correction_before.png) | ![After](benchmarks/assets/visual_self_correction_after.png) |
+
+---
+
 ## Key Features
 
 - **Compact binary `.mokv` (`YRNKV002` v2) format**: Deterministic sharded on-disk KV store supporting `int4` (group-32), `int8` (per-row), and `fp16` quantization with 32-byte `model_identify` binding.
@@ -125,6 +140,10 @@ yoroxi-mokv/
 │   ├── benchmark_scale_n10000.py # Zero-GPU N=12..10,000 router scaling & latency benchmark
 │   ├── demo_coding_recall.py     # Multi-turn coding recall & prompt-reduction demo
 │   └── verify_format_compat.py   # Binary `.mokv` round-trip verification across quant formats
+├── benchmarks/
+│   ├── RESULTS.md              # Full benchmark report (models, methodology, tables, raw JSON)
+│   ├── assets/                 # Rendered visual benchmark screenshots
+│   └── raw/                    # Reproducible raw JSON benchmark outputs
 ├── docs/
 │   ├── architecture.md          # Unified Split-KV MoKV architecture & routing parameters
 │   └── mokv_format.md           # `.mokv` binary format specification
@@ -134,6 +153,7 @@ yoroxi-mokv/
 
 ## Documentation
 
+- [Benchmark Results & Raw Data (benchmarks/RESULTS.md)](benchmarks/RESULTS.md)
 - [Changelog / Revision History](CHANGELOG.md)
 - [Architecture & Routing Guide](docs/architecture.md)
 - [`.mokv` Binary Format Specification](docs/mokv_format.md)
@@ -150,7 +170,7 @@ If you use or build upon MoKV, please cite:
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.3.1},
+  version      = {0.4.0},
   doi          = {10.5281/zenodo.25616974},
   url          = {https://doi.org/10.5281/zenodo.25616974}
 }
