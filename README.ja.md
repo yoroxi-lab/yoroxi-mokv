@@ -1,5 +1,7 @@
 # yoroxi-mokv — Unified Split-KV MoKV (Mixture of KV)
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25616974.svg)](https://doi.org/10.5281/zenodo.25616974)
+
 > **プロンプトを長くせず、Prefix Cache を壊さず、事前学習や LoRA も不要。Decode 時に動的に知識を呼び出す純粋な MoKV リファレンス実装＋簡易 OpenAI 互換サーバー＋CLI ツール群。**
 
 [English README](README.md)
@@ -90,7 +92,22 @@ pytest
 
 - [アーキテクチャとルーティング設計 (docs/architecture.md)](docs/architecture.md)
 - [`.mokv` バイナリフォーマット仕様 (docs/mokv_format.md)](docs/mokv_format.md)
-- [論文ドラフト 日本語版 (paper/mokv_paper.ja.md)](paper/mokv_paper.ja.md) / [English (paper/mokv_paper.md)](paper/mokv_paper.md) / [LaTeX (paper/mokv_paper.tex)](paper/mokv_paper.tex)
+- [論文ドラフト 日本語版 (paper/mokv_paper.ja.md)](paper/mokv_paper.ja.md) / [English (paper/mokv_paper.md)](paper/mokv_paper.md) / [LaTeX (paper/mokv_paper.tex)](paper/mokv_paper.tex) / [Zenodo DOI (10.5281/zenodo.25616974)](https://doi.org/10.5281/zenodo.25616974)
+
+## 引用（Citation）
+
+```bibtex
+@misc{shibuya2026mokv,
+  author       = {Shibuya, Isao and {yoroxi-lab}},
+  title        = {{MoKV (Mixture of KV): Prefill-Immutable, Decode-Time Dynamic External KV-Cache Routing for Large Language Models}},
+  month        = dec,
+  year         = 2026,
+  publisher    = {Zenodo},
+  version      = {0.1.0},
+  doi          = {10.5281/zenodo.25616974},
+  url          = {https://doi.org/10.5281/zenodo.25616974}
+}
+```
 
 ## ライセンス
 

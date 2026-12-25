@@ -1,5 +1,7 @@
 # yoroxi-mokv — Unified Split-KV MoKV (Mixture of KV)
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25616974.svg)](https://doi.org/10.5281/zenodo.25616974)
+
 > **Dynamic, model-agnostic external knowledge for LLMs — without lengthening prompts, breaking prefix caches, or retraining weights.**
 
 [日本語版 README はこちら (README.ja.md)](README.ja.md)
@@ -132,6 +134,24 @@ yoroxi-mokv/
 
 - [Architecture & Routing Guide](docs/architecture.md)
 - [`.mokv` Binary Format Specification](docs/mokv_format.md)
+- [Preprint on Zenodo (DOI: 10.5281/zenodo.25616974)](https://doi.org/10.5281/zenodo.25616974) / [LaTeX](paper/mokv_paper.tex) / [English Markdown](paper/mokv_paper.md) / [日本語 Markdown](paper/mokv_paper.ja.md)
+
+## Citation
+
+If you use or build upon MoKV, please cite:
+
+```bibtex
+@misc{shibuya2026mokv,
+  author       = {Shibuya, Isao and {yoroxi-lab}},
+  title        = {{MoKV (Mixture of KV): Prefill-Immutable, Decode-Time Dynamic External KV-Cache Routing for Large Language Models}},
+  month        = dec,
+  year         = 2026,
+  publisher    = {Zenodo},
+  version      = {0.1.0},
+  doi          = {10.5281/zenodo.25616974},
+  url          = {https://doi.org/10.5281/zenodo.25616974}
+}
+```
 
 ## License
 
