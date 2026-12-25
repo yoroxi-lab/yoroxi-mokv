@@ -100,6 +100,9 @@ Rolling Window (W=16) ──► [MoKV Router] ──► top_k 個の `.mokv` エ
 - **非コーディング 2 ホップ＆厳格 `top_k=1` 3 ホップ日英 QA（`Gemma-4-E2B-it`, `int4`）**：中間エンティティを含まない 4 領域 2 ホップで `mokv_off 0/4` → `mokv_on 4/4 (100%)`、厳格 `top_k=1` 3 ホップでも単一生成中の逐次切替（`h3 → h1 → h2 → h3`）を確認。
 - **10,000 エキスパート規模スケーリング＆Content-Token フィルタ**：`N=8` 自然文で無関係誤発火 **4/10 → 0/10**、`N=1,000` 自然文で p95 **0.123 ms（4.66× 高速化、0% FP）**、`N=10,000` で Recall@1 **10/10 (100%)**・旧版同時発火 **0%**・p50 **8.81 ms**（純 Python）。
 - **実機サーバレイテンシ内訳（`Gemma-4-26B-A4B-it` Q4_G32 / Intel Arc Pro B70）**：Prefill TTFT 増分は **0.2% 未満（`1.751s -> 1.753s`）**。4,096 エントリ FIFO トークン埋め込みキャッシュにより active MoKV 時の Decode 速度が **+9.8%〜+12.1% 改善**（`27.78 -> 30.49 tok/s`、ROMA 有効 `24.82 -> 27.82 tok/s`、対 `off 56.34 tok/s`）し、残り ~15 ms/step のボトルネックが GPU 側の外部 KV 転送／Split-KV アテンションにあることを切り分けた。
+- **実在 OSS カーネル監査 & 折り畳み証拠 REPL 実証**：
+  - **Linux v6.12 `net/tls/tls_sw.c`（2,790 行、CVE-2026-145930 "Dirty Wrap" 修正前）**：ソース全文を `.mokv` へ分割記憶させ、CVE 名やソース本文を一切含まない症状説明のみ（**129 tok vs 全文 ~22,000 tok = -99.4%**）で質問したところ、全 66 チャンクから該当 3 チャンク（`tls_sw_sendmsg_splice`, `tls_sw_sendmsg_locked`）をピンポイント選択し、`Qwen4-35B-A3B` が `.mokv` 記憶のみから `tls_sw_sendmsg_locked` および `sk_msg_memcopy_from_iter` を特定（`mokv_off` は 0 関数）。
+  - **Voxel Pagoda 4 ターン反復（`mokv repl`, `Gemma-4-E2B-it`）**：3 ファイル（`config.js` / `builder.js` / `scene.js`）を折り畳んだ状態で全 4 ターン **10/10 (100%)**・**55.0%〜59.3% トークン削減**（Turn 4 では 2 ファイル横断で新規関数 `addCornerLanterns()` を生成）を達成。
 
 ---
 

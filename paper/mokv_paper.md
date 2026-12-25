@@ -101,6 +101,9 @@ Prompts contain **only** metadata anchors (`file`, `file_id`, `updated_at` — z
   - `N = 1,000` prose: **100% Recall**, **0% FP**, **0.065 ms** p50 / **0.123 ms** p95 (**4.66× faster p95** than unfiltered).
   - `N = 10,000` code: **10/10 (100%) Recall@1**, **0% stale `v1` co-activation**, **3/20 (15%) FP**, **8.81 ms** p50 (pure Python).
 - **Live Server Latency Breakdown (`Gemma-4-26B-A4B-it` Q4_G32, Intel Arc Pro B70)**: Prefill TTFT overhead is **< 0.2%** (`1.751s -> 1.753s`), confirming prefill immutability. Adding a 4,096-entry FIFO token-embedding cache improves active-MoKV decode throughput by **+9.8% to +12.1%** (`27.78 -> 30.49 tok/s` without ROMA; `24.82 -> 27.82 tok/s` with ROMA vs `56.34 tok/s` off), isolating the remaining ~15 ms/step overhead to GPU external-KV transfer / split-KV attention dispatch.
+- **Real-World OSS Kernel Audit & Folded-Evidence REPL**:
+  - **Linux v6.12 `net/tls/tls_sw.c` (2,790 lines, CVE-2026-145930 "Dirty Wrap" pre-patch)**: Storing the full C file in `.mokv` chunks and querying with a symptom-only prompt (**129 tokens vs ~22,000 full file = -99.4%**, zero CVE name), the router pinpointed the exact 3 vulnerable chunks out of 66 (`tls_sw_sendmsg_splice`, `tls_sw_sendmsg_locked`), and `Qwen4-35B-A3B` identified `tls_sw_sendmsg_locked` and `sk_msg_memcopy_from_iter` from `.mokv` memory alone (vs `0` functions identified under `mokv_off`).
+  - **4-Turn Modular Voxel Pagoda (`mokv repl`, `Gemma-4-E2B-it`)**: Folding `config.js`, `builder.js`, and `scene.js` into `.mokv` achieved **10/10 (100%)** across all 4 turns (including cross-file `addCornerLanterns()` generation mounting 2 experts) with **55.0%–59.3% prompt token reduction**.
 
 ---
 

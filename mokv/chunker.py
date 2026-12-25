@@ -31,7 +31,7 @@ class ChunkConfig:
     """Parameters for splitting documents or prompts into `.mokv` blocks."""
 
     block_separator: str = DEFAULT_BLOCK_SEPARATOR
-    max_chars: int = 2048
+    max_chars: int = 1024  # keeps dense code chunks (~250-350 tok) safely below 512-tok sliding windows
     min_chars: int = 24
     strip_wrappers: bool = True
     enable_pii_gate: bool = True
