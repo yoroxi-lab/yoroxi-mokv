@@ -1,5 +1,5 @@
 {
-  "benchmark": "exp106_public_squad_v11_200q",
+  "benchmark": "public_squad_v11_200q",
   "dataset": "SQuAD v1.1 dev (200 independent Wikipedia paragraphs/questions)",
   "model": "google/gemma-4-E2B-it",
   "dense_embedder": "sentence-transformers/all-MiniLM-L6-v2",

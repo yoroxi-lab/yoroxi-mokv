@@ -98,7 +98,7 @@ Compares the three `.mokv` storage formats on the exact same 100-question benchm
 | `int8` (`INT8_PER_ROW`) | 95/100 | 71/75 (94.7%) | 0/15 | 22.33 MB | 1.74× smaller | 18.25 s |
 | `fp16` (`FP16`) | 95/100 | 71/75 (94.7%) | 0/15 | 38.88 MB | 1.00× | 18.28 s |
 
-**Takeaway**: `int4` matches `fp16` accuracy identically (`95/100`) while cutting `.mokv` disk footprint by **2.60×**. *(Follow-up low-bit ablation at `top_k=1` on the same 100-Q suite further confirmed **zero accuracy loss** all the way down to **2-bit asymmetric group-32 KV (`int2`)**: `fp16` = `k8v4` = `int4` = `int3` = `k4v2` = `k3v2` = `int2` at **`99/100`** / **`75/75`**, with `int2` reducing raw KV size by **`5.33×`** vs `fp16`.)*
+**Takeaway**: `int4` matches `fp16` accuracy identically (`95/100`) while cutting `.mokv` disk footprint by **2.60×**. *(Note: A preliminary simulated quantization probe — fake-quantized in-memory, not yet serialized in the `.mokv` binary format — at `top_k=1` on the same 100-Q suite further indicates **zero accuracy loss** down to **2-bit asymmetric group-32 KV (`int2`)**: `fp16` = `k8v4` = `int4` = `int3` = `k4v2` = `k3v2` = `int2` at **`99/100`** / **`75/75`**, corresponding to **`5.33×`** theoretical raw KV compression vs `fp16`. Shipped `.mokv` binary formats are currently `fp16`, `int8`, `int4`, and `k8v4`.)*
 
 ---
 

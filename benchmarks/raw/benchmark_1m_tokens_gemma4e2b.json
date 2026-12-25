@@ -1,5 +1,5 @@
 {
-  "benchmark": "exp100b_1M_tokens_on_128k_model",
+  "benchmark": "1m_tokens_on_128k_model",
   "model": "google/gemma-4-E2B-it",
   "model_max_context": 131072,
   "corpus_total_tokens": 1000245,

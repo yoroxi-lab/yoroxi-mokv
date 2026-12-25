@@ -13,12 +13,12 @@
 - **抽出ルール（決定論的）**:
   1. Wikipedia 記事・段落をデータセット順に走査。
   2. 語数が `40 <= word_count <= 260` の段落を採用（Gemma-4 の `sliding_window = 512` 未満に収め、段落途中の分割を避けるため）。
-  3. 各段落の最初の質問（`para["qas"][0]`）と全正解ラベルを取得し、**独立した 200 段落・200 問**（4 記事横断）を抽出。
+  3. 各段落の最初の質問（`para["qas"][0]`）と全正解ラベルを取得し、**独立した 200 段落・200 問**を抽出。データセット順で抽出するため、これら 200 段落は **4 つの高密度な Wikipedia 記事**（1 記事あたり約 50 段落の類似トピック、`Super_Bowl_50` 等）にまたがり、無関係な 200 トピックよりも top-1 検索が難しい設定になります。
 - **`.mokv` への取り込み方**:
   - 各段落を `[<記事タイトル>] <段落本文>` の形式で `eng.remember(..., chunk=False)` に渡し、`int4`（`INT4_G32`）の `.mokv` エキスパートとして 1 回だけ記憶化。
   - 単一 RTX 5060 Ti 16 GB での 200 段落エンコード時間：**`8.93 秒`**（ディスク容量 `250.49 MB`）。
 - **比較対象（Dense Embedding RAG）**:
-  - **完全に同一の 200 段落・200 問** を `sentence-transformers/all-MiniLM-L6-v2`（mean pooling + L2 正規化）でベクトル化し、コサイン類似度 `top-1` の段落テキストをプロンプトへ挿入。
+  - **完全に同一の 200 段落・200 問** を `sentence-transformers/all-MiniLM-L6-v2`（定番の 22M パラメータ軽量 Dense 埋め込みモデル、mean pooling + L2 正規化）でベクトル化し、コサイン類似度 `top-1` の段落テキストをプロンプトへ挿入。*（より大型の埋め込みモデルやリランカーを使えば `dense_embedding_rag` の Recall@1 はさらに上がりますが、同じリトリーバーを MoKV 側へ差し替えても同様に改善します。）*
 
 ---
 
@@ -55,3 +55,19 @@ python scripts/benchmark_squad_v11.py \
 2. **標準 Dense Embedding RAG（`all-MiniLM-L6-v2`）との差分分析**:
    - `dense_embedding_rag` が F1 で `+3.7`（`61.5` vs `57.8`）高い理由は、言い換え表現の多い SQuAD 質問において、専用ニューラル埋め込みモデルの方が検索 Recall@1 が高い（`65.5%` vs `56.5%`）ためであり、**KV 注入自体の劣化ではありません**。
    - MoKV の Decode 時 KV マウント機構はリトリーバー非依存のため、言い換え重視の用途では Dense リトリーバーを差し替えることも可能です。一方、**外部埋め込みモデル・ベクトル DB ゼロのデフォルト構成でも Dense RAG 比 94% の F1（`57.8 / 61.5`）を、より高速（`26.19 秒` vs `28.84 秒`）かつプロンプト +0 トークンで達成**しています。
+
+---
+
+## 5. 実測入出力サンプル（生 JSON 先頭 3 問のそのままの抜粋）
+
+都合のよい成功例だけを選ばず失敗パターンも含めて確認できるよう、[`benchmark_squad_v11_200q.json`](../../benchmarks/raw/benchmark_squad_v11_200q.json) に記録された**先頭 3 問をそのまま**抜粋します（いずれも約 50 段落が NFL 関連語を共有する `Super_Bowl_50` 記事からの出題）：
+
+| # | 質問・正解（Gold） | `no_memory` | `dense_embedding_rag`（`all-MiniLM-L6-v2`） | `mokv_router_rag`（テキスト） | `mokv_int4_top1`（`.mokv` KV） |
+|---|---|---|---|---|---|
+| 1 | *Which NFL team represented the AFC at Super Bowl 50?*<br>正解: **`Denver Broncos`** | `Buffalo Bills` (✗) | **`Denver Broncos` (✓)** | `Buffalo Bills` (✗) | `Buffalo Bills` (✗) |
+| 2 | *Which Carolina Panthers player was named Most Valuable Player?*<br>正解: **`Cam Newton`** | **`Cam Newton` (✓)** | `Not mentioned` (✗) | **`Cam Newton` (✓)** | **`Cam Newton` (✓)** |
+| 3 | *Who was the Super Bowl 50 MVP?*<br>正解: **`Von Miller` / `Miller`** | `Tom Brady` (✗) | `Not mentioned` (✗) | `Tom Brady` (✗) | `Tom Brady` (✗) |
+
+- **Q1**：同一記事 50 段落の中から言い換え表現を拾う場面で、Dense 埋め込みが語彙ルーターを上回る典型例です。
+- **Q2**：プロンプト挿入型 RAG 特有の副作用を示しています。`dense_embedding_rag` が誤った `Super_Bowl_50` 段落をプロンプトへ貼った結果、モデルがそれに引きずられて `"Not mentioned"` と拒否したのに対し、`mokv_int4_top1` は正答（`Cam Newton`）を壊しませんでした。
+- **Q3**：記事内 50 段落の競合により、双方の軽量リトリーバーが正解段落を外した難問例です。
