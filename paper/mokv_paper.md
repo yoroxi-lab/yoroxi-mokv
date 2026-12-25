@@ -2,6 +2,7 @@
 
 **Author**: yoroxi-lab & Isao Shibuya  
 **Date**: December 2026  
+**DOI**: [10.5281/zenodo.25616974](https://doi.org/10.5281/zenodo.25616974)  
 **LaTeX Source / Japanese**: [`mokv_paper.tex`](mokv_paper.tex) / [`mokv_paper.ja.md`](mokv_paper.ja.md)  
 **License (Reference Implementation & Artifacts)**: Yoroxi Reciprocal Distillation License 1.0 (`YRDL-1.0`)
 
