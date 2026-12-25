@@ -12,6 +12,15 @@
 
 All benchmarks below were run exclusively on **`yoroxi-mokv`'s built-in Python/PyTorch engine (`TransformersMoKVEngine`)** on a **dedicated, completely idle consumer GPU** (0 background GPU processes, no external inference servers) so that every number can be independently reproduced from this repository.
 
+### Quick Navigation
+1. [100-Question 4-Way Comparison & 10-Seed Reproducibility (1,000 Queries)](#1-100-question-4-way-comparison--10-seed-reproducibility-1000-queries)
+2. [KV Quantization Ablation (`fp16` vs `int8` vs `int4`)](#2-kv-quantization-ablation-fp16-vs-int8-vs-int4)
+3. [Large-Scale Router Scaling (`N = 8 .. 10,000`) & Content-Token Filter](#3-large-scale-router-scaling-n--8--10000--content-token-filter)
+4. [Large-File Encoding & PCIe Gen 4 ×4 H2D Transfer Latency](#4-large-file-encoding--pcie-gen-4-4-h2d-transfer-latency-linux-v612-nettlstls_swc)
+5. [Autonomous Multi-File Agent Audit — Linux v6.12 `net/tls/` (3-Way, 30 Sessions)](#5-autonomous-multi-file-agent-audit--linux-v612-nettls-3-way-ablation-10-seeds--30-sessions)
+6. [1,000,000-Token Corpus on a 128K-Context Model (Single 16 GB GPU)](#6-1000000-token-corpus-on-a-128k-context-model-single-16-gb-consumer-gpu)
+7. [Reversal Curse Avoidance (`A -> B` vs `B -> A`, 30 Bilingual Facts)](#7-reversal-curse-avoidance-a---b-vs-b---a-30-bilingual-facts)
+
 ---
 
 ## Test Hardware & Execution Environment
@@ -166,6 +175,7 @@ Tests a realistic coding agent (`ls` / `grep` / `read`, up to 10 steps) autonomo
 - **① vs ② (Compaction Rescue)**: Under identical 2K auto-compaction (~3.4–3.5 compactions/session), adding `.mokv (k8v4)` boosts vulnerable transmit-function identification from **30% → 80% (`2.67×`)** (`tls_sw_sendmsg_locked` **20% → 60%**, `3.0×`).
 - **② vs ③ (Zero-Code-in-Context)**: Even when `read` puts **zero source code** into the prompt, `mokv_on_folded` matches the **80% (`8/10`)** vulnerable-function discovery rate while cutting auto-compactions by **-62%** (`3.40 → 1.30`).
 - **Stability**: **0/30** garbled outputs across all 30 autonomous multi-turn sessions on a hybrid sliding-window (`window=128`) + full-attention 20B MoE model.
+- **Why is `mokv_on` (~54–55 s) slower than `mokv_off` (~36 s) here?** Two measured factors: (1) one-time `.mokv` encoding of newly read C files (`~6.7 s`), and (2) mid-decode PyTorch cache rebuilds in the reference Python engine whenever experts switch (prioritizing readability over fused C++ KV-mount kernels).
 
 ---
 
@@ -181,6 +191,10 @@ Demonstrates reading a **1,000,245-token non-repeating corpus** (`7.6×` larger 
 - **Sample Questions & Measured Outputs**:
   - *"According to the archive, what did Expedition Borealis-01 find or measure?"* → `no_memory`: misses (`0/20`) | `mokv_int4`: **`Auralite-101`**
   - *"深海探査機カイコウ17号について、マリアナ海溝で採取した新鉱物は何ですか？"* → `no_memory`: misses (`0/20`) | `mokv_int4`: **`アビサライト17`**
+- **Reproduce**:
+  ```bash
+  python scripts/benchmark_1m_tokens.py --model google/gemma-4-E2B-it
+  ```
 - **Raw Data**: [benchmark_1m_tokens_gemma4e2b.json](raw/benchmark_1m_tokens_gemma4e2b.json)
 
 | Condition | Needle Recall (20, All 10 Deciles 0–100%) | Unrelated Acc (10) | Unrelated FP (10) | Mean Prompt Tok | Mean Query Wall |
@@ -190,7 +204,7 @@ Demonstrates reading a **1,000,245-token non-repeating corpus** (`7.6×` larger 
 | `rag_top1` (same router) | 20/20 (100%) | 9/10 | 0/10 | 268.9 (+796%) | 0.352 s |
 | **`mokv_int4` (`top_k=1`)** | **20/20 (100%, 2/2 every decile)** | **9/10** | **0/10 (0%)** | **30.0 (+0%)** | **0.339 s (fastest)** |
 
-*(Scope note: MoKV dynamically routes `top_k` relevant chunks per query; this benchmark evaluates targeted recall and unrelated-query rejection across 1M tokens, not single-pass dense summarization of all 1M tokens simultaneously.)*
+*(Notes: The 1 missed unrelated question (`9/10`) is the base 2B model's own error, identical across `no_memory`, `rag_top1`, and `mokv_int4` with `Unrelated FP = 0/10`. MoKV dynamically routes `top_k` relevant chunks per query; this benchmark evaluates targeted recall and unrelated-query rejection across 1M tokens, not single-pass dense summarization of all 1M tokens simultaneously.)*
 
 ---
 
@@ -205,6 +219,10 @@ Unlike weight-based Fine-Tuning / LoRA — which update autoregressive weights l
 - **Queries Tested (Zero `"B is A"` data augmentation)**:
   - Forward: *"What rare mineral did deep-sea probe Aurelia-9 discover?"* → **`Veridite`**
   - Reverse: *"Which deep-sea probe discovered the rare mineral Veridite?"* → **`Aurelia-9`**
+- **Reproduce**:
+  ```bash
+  python scripts/benchmark_reversal_curse.py --model google/gemma-4-E2B-it
+  ```
 
 | Condition | Forward (`A -> B`, 30 Qs) | Reverse (`B -> A`, 30 Qs) |
 |---|---:|---:|
