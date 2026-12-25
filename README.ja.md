@@ -152,7 +152,7 @@ cmake --build build --target mokv-llama -j
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.4.0},
+  version      = {0.5.0},
   doi          = {10.5281/zenodo.25616974},
   url          = {https://doi.org/10.5281/zenodo.25616974}
 }
