@@ -85,11 +85,12 @@ Prompts contain **only** metadata anchors (`file`, `file_id`, `updated_at` — z
 
 ### 2.5 Non-Coding 2-Hop QA, 10,000-Expert Scaling, and Runtime Overhead (v0.2.0)
 
-- **Non-Coding 2-Hop Bilingual QA (`Gemma-4-E2B-it`, `int4` `.mokv`)**: Across 4 non-coding 2-hop chains (oceanography, history, battery industry, and Japanese Arctic research) where prompts never mention the bridge entity, `mokv_off` scores **0/4 (0%)** while `mokv_on` achieves **4/4 (100%)** (10/10 fact keywords) and **3/3 (100%)** on single-hop bilingual QA, with mid-decode transitions observed between hop-1 and hop-2 experts.
-- **10,000-Expert Bank Scaling (`scripts/benchmark_scale_n10000.py`)**: With inverted-index pruning, matched-candidate background-std guarding, and a `log10(N)` raw-score floor:
-  - `N = 1,000`: **10/10 (100%) Recall@1**, **0% stale `v1` co-activation**, **0/20 (0%) FP**, **0.56 ms** p50 routing latency.
+- **Non-Coding 2-Hop & Strict `top_k=1` 3-Hop Bilingual QA (`Gemma-4-E2B-it`, `int4` `.mokv`)**: Across 4 non-coding 2-hop chains (oceanography, history, battery industry, and Japanese Arctic research) where prompts never mention the bridge entity, `mokv_off` scores **0/4 (0%)** while `mokv_on` (`top_k=2`) achieves **4/4 (100%)** (10/10 fact keywords) and **3/3 (100%)** on single-hop bilingual QA. Under strict `top_k=1` 3-hop chains, true mid-decode sequential switching (`h3 -> h1 -> h2 -> h3`) is observed within a single generation, while also exposing why `top_k=2` is preferable when multi-part prompts trigger recency bias at step 0.
+- **10,000-Expert Bank Scaling & Content-Token Filter (`scripts/benchmark_scale_n10000.py`)**: With inverted-index pruning, matched-candidate background-std guarding, a `log10(N)` raw-score floor, and `content_token_filter=True`:
+  - `N = 8` natural-language bilingual bank: `content_token_filter=True` eliminates unrelated false positives (**4/10 → 0/10**) with **8/8 (100%)** recall preserved.
+  - `N = 1,000` (code + prose): **100% Recall@1**, **0% stale `v1` co-activation**, **0% FP**, **0.065 ms** p50 / **0.123 ms** p95 on prose (**4.66× faster p95** than unfiltered) and **0.56 ms** p50 on dense code.
   - `N = 10,000`: **10/10 (100%) Recall@1**, **0% stale `v1` co-activation**, **3/20 (15%) FP** (down from 20/20 unguarded), **8.81 ms** p50 routing latency (pure Python).
-- **Live Server Latency Breakdown (`Gemma-4-26B-A4B-it` Q4_G32, Intel Arc Pro B70)**: Prefill TTFT overhead is **< 0.1%** at 1,500 prompt tokens (`21.14s -> 21.17s`), confirming prefill immutability. Uncached 16-token CPU rolling-window embedding reduces decode from `48.6 -> 26.2 tok/s` (`+17 ms/step`), pointing directly to ring-buffer embedding caching as a clean next optimization.
+- **Live Server Latency Breakdown (`Gemma-4-26B-A4B-it` Q4_G32, Intel Arc Pro B70)**: Prefill TTFT overhead is **< 0.1%** (`52.324s -> 52.316s` at ~1,800 tokens), confirming prefill immutability. Adding a 4,096-entry FIFO projected token embedding cache eliminates the per-step `W_e` dequantization overhead completely: decode throughput recovers from **-50.6% (`26.2 tok/s`) to ~0% overhead (`39.08 -> 39.80 tok/s` at ~1,800t; `41.39 -> 42.72 tok/s` at ~600t, `-0.9%` with ROMA enabled)**.
 
 ---
 
