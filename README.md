@@ -57,6 +57,21 @@ All benchmarks are run exclusively on `yoroxi-mokv`'s built-in Python/PyTorch en
 
 ---
 
+## When NOT to Use MoKV (Trade-Offs & Known Limitations)
+
+Every architecture trades one cost for another. Based on our measurements, here are the workloads where MoKV performs **worse** than standard prefill or RAG:
+
+1. **Single-use / throwaway documents**: One-time `.mokv` encoding has upfront compute and storage cost (e.g., `425 s` and `8.26 GB` on disk for 1M tokens on `gemma-4-E2B-it`). If a document is queried only once, standard prefill or RAG is faster end-to-end.
+2. **Full-corpus dense summarization & broad synthesis**: MoKV mounts only `top_k` experts within a fixed KV cap (e.g., inside local sliding-window limits). It is built for **targeted recall** over large knowledge bases, *not* summarizing 1M tokens simultaneously in a single pass.
+3. **Paraphrased or multi-hop queries with lexical-only routing**: KV injection itself stays lossless when the right experts are mounted, but a purely lexical router trails Dense Embedding RAG on paraphrased questions (e.g., SQuAD v1.1 Token F1 across all 3 models, and `-6.2%` Substring Acc on 500-Q C++ eval) and cannot resolve indirect 2-hop chains in a single lexical pass. Pairing MoKV with a stronger dense/hybrid retriever closes this gap.
+4. **Short documents that already fit comfortably in prompt**: If a short spec or reference fits inside the context window with zero compactions, placing it directly in the prompt avoids KV-cap truncation and is simpler.
+5. **Model portability & disk footprint**: `.mokv` binaries are strictly bound to their originating model (`model_identify`); switching models requires re-encoding from the UTF-8 sidecar (`mokv export` / `mokv import`), and quantized KV files are larger on disk than raw UTF-8 text.
+6. **Frequent mid-decode expert switching in pure Python**: In this reference Python engine, mid-decode PyTorch cache rebuilds can make wall time slower than RAG on models with verbose outputs or frequent switches (for native C++ speed, see [`yoroxi-mokv-llama-example`](https://github.com/yoroxi-lab/yoroxi-mokv-llama-example)).
+
+**Rule of thumb**: Use MoKV for **repeatedly queried** external knowledge, large codebases, or long-running agents where `+0` prompt bloat, intact prefix caches, and instant `rm` unlearning matter.
+
+---
+
 ## Key Features
 
 - **Compact binary `.mokv` (`YRNKV002` v2) format**: Deterministic sharded on-disk KV store supporting `int4` (group-32), `k8v4` (`K=int8, V=int4`), `int8` (per-row), and `fp16` quantization with 32-byte `model_identify` binding.
