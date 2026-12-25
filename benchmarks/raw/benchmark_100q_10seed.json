@@ -1,0 +1,99 @@
+{
+  "model": "google/gemma-4-E2B-it",
+  "temperature": 0.2,
+  "n_queries_per_condition": 1000,
+  "results": [
+    {
+      "condition": "no_memory",
+      "n_seeds": 10,
+      "seeds": [
+        42,
+        123,
+        2026,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "overall_per_seed": [
+        24,
+        24,
+        24,
+        24,
+        24,
+        24,
+        24,
+        24,
+        24,
+        24
+      ],
+      "overall_mean": 24,
+      "overall_std": 0.0,
+      "knowledge_per_seed": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "knowledge_mean": 0,
+      "knowledge_std": 0.0,
+      "fp_total_of_150": "0/150",
+      "wall_mean_s": 47.38
+    },
+    {
+      "condition": "mokv_int4",
+      "n_seeds": 10,
+      "seeds": [
+        42,
+        123,
+        2026,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "overall_per_seed": [
+        99,
+        99,
+        99,
+        99,
+        99,
+        99,
+        99,
+        99,
+        99,
+        99
+      ],
+      "overall_mean": 99,
+      "overall_std": 0.0,
+      "knowledge_per_seed": [
+        75,
+        75,
+        75,
+        75,
+        75,
+        75,
+        75,
+        75,
+        75,
+        75
+      ],
+      "knowledge_mean": 75,
+      "knowledge_std": 0.0,
+      "fp_total_of_150": "0/150",
+      "wall_mean_s": 18.36
+    }
+  ]
+}

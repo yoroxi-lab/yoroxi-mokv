@@ -2,6 +2,15 @@
 
 All notable changes to `yoroxi-mokv` and the accompanying MoKV technical report are documented in this file.
 
+## [0.4.0] — 2026-12-25
+
+### Added
+- **Full Reproducibility & Visual Benchmark Pack (`benchmarks/`)**:
+  - `benchmarks/RESULTS.md`: Complete benchmark report with models, test conditions, reproduction commands, and quantitative tables.
+  - `benchmarks/raw/`: Sanitized raw JSON outputs for 100-Q 4-way, 10-seed 1,000-query reproducibility (`99.00 ± 0.00 / 100`, `750/750` knowledge, `0/150` FP), KV quantization ablation (`int4`=`int8`=`fp16` at `95/100`), Linux v6.12 `net/tls/tls_sw.c` 10-trial audit (`8/10` vs `4/10`, both `4/10` vs `0/10`), and 3-seed Voxel Pagoda (`3/3` vs `1/3` valid Chrome renders).
+  - `benchmarks/assets/`: Visual self-correction Before/After (`FAIL -> PASS`) and 3-seed Voxel Pagoda rendered screenshots embedded in `README.md`, `README.ja.md`, and `benchmarks/RESULTS.md`.
+- **Sliding-Window-Safe Default Chunking** (`mokv/chunker.py`): Lowered default `ChunkConfig.max_chars` from `2048` to `1024` (~250–350 tokens) to stay safely below 512-token sliding windows on hybrid models.
+
 ## [0.3.1] — 2026-12-25
 
 ### Changed

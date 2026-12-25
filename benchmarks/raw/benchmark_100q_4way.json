@@ -1,0 +1,156 @@
+{
+  "model": "google/gemma-4-E2B-it",
+  "n_questions": 100,
+  "n_active_experts": 75,
+  "results": [
+    {
+      "condition": "no_memory",
+      "overall_100": "24/100",
+      "knowledge_75": "0/75",
+      "knowledge_pct": 0.0,
+      "by_category": {
+        "single_fact": {
+          "pass": 0,
+          "total": 40,
+          "leak": 0
+        },
+        "confusable": {
+          "pass": 0,
+          "total": 20,
+          "leak": 0
+        },
+        "overwrite": {
+          "pass": 0,
+          "total": 15,
+          "leak": 0
+        },
+        "forget": {
+          "pass": 10,
+          "total": 10,
+          "leak": 0
+        },
+        "unrelated": {
+          "pass": 14,
+          "total": 15,
+          "leak": 0
+        }
+      },
+      "unrelated_fp": "0/15",
+      "mean_prompt_tokens": 27.5,
+      "median_wall_s": 0.564,
+      "total_wall_s": 46.38
+    },
+    {
+      "condition": "rag_top2",
+      "overall_100": "99/100",
+      "knowledge_75": "75/75",
+      "knowledge_pct": 100.0,
+      "by_category": {
+        "single_fact": {
+          "pass": 40,
+          "total": 40,
+          "leak": 0
+        },
+        "confusable": {
+          "pass": 20,
+          "total": 20,
+          "leak": 0
+        },
+        "overwrite": {
+          "pass": 15,
+          "total": 15,
+          "leak": 0
+        },
+        "forget": {
+          "pass": 10,
+          "total": 10,
+          "leak": 0
+        },
+        "unrelated": {
+          "pass": 14,
+          "total": 15,
+          "leak": 0
+        }
+      },
+      "unrelated_fp": "0/15",
+      "mean_prompt_tokens": 68.3,
+      "median_wall_s": 0.123,
+      "total_wall_s": 20.13
+    },
+    {
+      "condition": "mokv_int4",
+      "overall_100": "81/100",
+      "knowledge_75": "57/75",
+      "knowledge_pct": 76.0,
+      "by_category": {
+        "single_fact": {
+          "pass": 22,
+          "total": 40,
+          "leak": 0
+        },
+        "confusable": {
+          "pass": 20,
+          "total": 20,
+          "leak": 0
+        },
+        "overwrite": {
+          "pass": 15,
+          "total": 15,
+          "leak": 0
+        },
+        "forget": {
+          "pass": 10,
+          "total": 10,
+          "leak": 0
+        },
+        "unrelated": {
+          "pass": 14,
+          "total": 15,
+          "leak": 0
+        }
+      },
+      "unrelated_fp": "0/15",
+      "mean_prompt_tokens": 27.5,
+      "median_wall_s": 0.124,
+      "total_wall_s": 18.12,
+      "disk_mb": 17.95
+    },
+    {
+      "condition": "full_context",
+      "overall_100": "97/100",
+      "knowledge_75": "74/75",
+      "knowledge_pct": 98.7,
+      "by_category": {
+        "single_fact": {
+          "pass": 40,
+          "total": 40,
+          "leak": 0
+        },
+        "confusable": {
+          "pass": 19,
+          "total": 20,
+          "leak": 0
+        },
+        "overwrite": {
+          "pass": 15,
+          "total": 15,
+          "leak": 0
+        },
+        "forget": {
+          "pass": 10,
+          "total": 10,
+          "leak": 0
+        },
+        "unrelated": {
+          "pass": 13,
+          "total": 15,
+          "leak": 0
+        }
+      },
+      "unrelated_fp": "0/15",
+      "mean_prompt_tokens": 2364.5,
+      "median_wall_s": 0.535,
+      "total_wall_s": 55.02
+    }
+  ]
+}

@@ -23,6 +23,21 @@
 
 ---
 
+## ベンチマークハイライト
+
+使用モデル・テスト条件・再現コマンド・生 JSON 出力の詳細は [benchmarks/RESULTS.md](benchmarks/RESULTS.md) を参照してください。
+
+- **100 問 4 条件比較 & 10 シード再現性（`google/gemma-4-E2B-it`, 計 1,000 クエリ, `T=0.2`）**: `mokv_int4`（`top_k=1`）が **`99.00 ± 0.00 / 100`**（知識想起 **`750/750 = 100%`**、無関係誤発火 **`0/150 = 0%`**、旧版漏洩 `0`、即時忘却 `100%`）を **プロンプト +0 トークン** で達成し、同一リトリーバー通常 RAG（`20.13s`）および全文プロンプト（`55.02s`）より高速（`18.09s`）。
+- **`int4` 量子化劣化ゼロ**: `int4`（`14.94 MB`）・`int8`（`22.33 MB`）・`fp16`（`38.88 MB`）で精度完全一致（**`95/100`**、`2.60×` 圧縮）。
+- **Linux v6.12 `net/tls/tls_sw.c`（2,790 行・10 回試行・プロンプト -99.4%）**: `mokv_on` が脆弱性関連関数特定率を倍増（`8/10` vs `4/10`）、両方特定 `4/10` vs `0/10`。
+- **自律的 Visual Self-Correction & Voxel Pagoda 3 シード比較（Chrome 正常描画 `3/3` vs `1/3`）**:
+
+| 自律修正前（Vision QA: `FAIL`） | 自律修正後（Vision QA: `PASS`） |
+|---|---|
+| ![Before](benchmarks/assets/visual_self_correction_before.png) | ![After](benchmarks/assets/visual_self_correction_after.png) |
+
+---
+
 ## クイックスタート
 
 ```bash
@@ -90,6 +105,7 @@ pytest
 
 ## ドキュメント
 
+- [ベンチマーク結果・生データ (benchmarks/RESULTS.md)](benchmarks/RESULTS.md)
 - [変更履歴 (CHANGELOG.md)](CHANGELOG.md)
 - [アーキテクチャとルーティング設計 (docs/architecture.md)](docs/architecture.md)
 - [`.mokv` バイナリフォーマット仕様 (docs/mokv_format.md)](docs/mokv_format.md)
@@ -104,7 +120,7 @@ pytest
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.3.1},
+  version      = {0.4.0},
   doi          = {10.5281/zenodo.25616974},
   url          = {https://doi.org/10.5281/zenodo.25616974}
 }
