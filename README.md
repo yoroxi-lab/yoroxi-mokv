@@ -12,6 +12,7 @@
 - **Zero Reversal Curse (`google/gemma-4-E2B-it`, `A → B` & `B → A`)**: Store `"A is B"` once → **`30/30 (100%)` Forward** & **`30/30 (100%)` Reverse** with zero fine-tuning or `"B is A"` augmentation.
 - **Zero Training & Zero External Embedding Model / Vector DB**: No LoRA, no embedding model, no vector DB — just quantized `.mokv` KV files on disk (`int4` / `k8v4` / `int8` / `fp16`), instant add & exact unlearning (`rm <id>.mokv`).
 - **100% Immutable Prefill & Prefix Cache**: Prompt length never grows (`+0` tokens); prefix-cache trees stay 100% intact.
+- **Near-Zero Latency Overhead (Faster Than RAG on Single-Fact & 1M-Token Queries)**: Sub-millisecond routing (`0.065 ms` p50 at `N=1,000`), **`1.88 ms` p50** PCIe Gen 4 ×4 H2D KV transfer, and faster end-to-end wall time than same-retriever RAG (`18.09 s` vs `20.13 s` on 100-Q; `0.339 s` vs `0.352 s` at 1M tokens).
 - **Autonomous Multi-File Kernel Audit (`openai/gpt-oss-20b` MXFP4 + `k8v4`, 2K Context Budget)**: Over all 12 files (`7,359` lines) of Linux v6.12 `net/tls/` (30 sessions), MoKV boosts vulnerable transmit-function discovery **`30% → 80% (2.67×)`** while cutting auto-compactions by **`-62%`**.
 
 ---
