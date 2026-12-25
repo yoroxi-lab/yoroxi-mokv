@@ -22,6 +22,7 @@ class QuantFormat(IntEnum):
     FP16 = 1
     INT8_PER_ROW = 2
     INT4_G32 = 3
+    K8V4 = 4
 
     @property
     def short_name(self) -> str:
@@ -31,7 +32,17 @@ class QuantFormat(IntEnum):
             return "int8"
         if self is QuantFormat.INT4_G32:
             return "int4"
+        if self is QuantFormat.K8V4:
+            return "k8v4"
         return "unknown"
+
+    @property
+    def k_format(self) -> "QuantFormat":
+        return QuantFormat.INT8_PER_ROW if self is QuantFormat.K8V4 else self
+
+    @property
+    def v_format(self) -> "QuantFormat":
+        return QuantFormat.INT4_G32 if self is QuantFormat.K8V4 else self
 
 
 def parse_quant_format(name: str) -> QuantFormat:
@@ -43,6 +54,8 @@ def parse_quant_format(name: str) -> QuantFormat:
         return QuantFormat.INT8_PER_ROW
     if s in ("int4", "q4", "int4_g32"):
         return QuantFormat.INT4_G32
+    if s in ("k8v4", "k8_v4"):
+        return QuantFormat.K8V4
     raise ValueError(f"Unsupported quantization format: {name!r}")
 
 
@@ -267,8 +280,8 @@ def serialize_mokv(snapshot: MemorySnapshot) -> bytes:
         parts.append(
             struct.pack("<4I", int(layer.layer_id), n_heads, seq_len, head_dim)
         )
-        parts.append(quantize_kv_tensor(layer.k, snapshot.quant_format))
-        parts.append(quantize_kv_tensor(layer.v, snapshot.quant_format))
+        parts.append(quantize_kv_tensor(layer.k, snapshot.quant_format.k_format))
+        parts.append(quantize_kv_tensor(layer.v, snapshot.quant_format.v_format))
 
     return b"".join(parts)
 
@@ -316,10 +329,10 @@ def deserialize_mokv(
         layer_id, n_heads, l_seq, head_dim = struct.unpack_from("<4I", mv, offset)
         offset += 16
         k, offset = dequantize_kv_tensor(
-            mv, offset, n_heads, l_seq, head_dim, quant_format
+            mv, offset, n_heads, l_seq, head_dim, quant_format.k_format
         )
         v, offset = dequantize_kv_tensor(
-            mv, offset, n_heads, l_seq, head_dim, quant_format
+            mv, offset, n_heads, l_seq, head_dim, quant_format.v_format
         )
         kv_layers.append(MemoryLayerKV(layer_id=layer_id, k=k, v=v))
 
@@ -356,12 +369,13 @@ def inspect_mokv_file(path: str | Path) -> dict:
             raise ValueError(f"Truncated layer header in {p}")
         layer_id, n_heads, l_seq, head_dim = struct.unpack_from("<4I", raw, offset)
         offset += 16
-        if quant_format is QuantFormat.INT4_G32 and (head_dim % 32) != 0:
+        k_fmt = quant_format.k_format
+        v_fmt = quant_format.v_format
+        if (k_fmt is QuantFormat.INT4_G32 or v_fmt is QuantFormat.INT4_G32) and (head_dim % 32) != 0:
             raise ValueError(f"INT4_G32 requires head_dim % 32 == 0, got {head_dim}")
-        tensor_bytes = _quantized_tensor_byte_size(
-            n_heads, l_seq, head_dim, quant_format
-        )
-        offset += tensor_bytes * 2
+        k_bytes = _quantized_tensor_byte_size(n_heads, l_seq, head_dim, k_fmt)
+        v_bytes = _quantized_tensor_byte_size(n_heads, l_seq, head_dim, v_fmt)
+        offset += k_bytes + v_bytes
         if offset > len(raw):
             raise ValueError(f"Truncated KV payload for layer {layer_id} in {p}")
         layers.append(

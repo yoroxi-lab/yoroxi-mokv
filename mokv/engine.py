@@ -428,7 +428,15 @@ class TransformersMoKVEngine(BaseMoKVEngine):
         cfg = getattr(self.model.config, "text_config", self.model.config)
         n_layers = int(getattr(cfg, "num_hidden_layers", None) or 0)
         layer_types = list(getattr(cfg, "layer_types", None) or [])
-        self._kv_layer_ids = list(range(n_layers))
+        sliding_win = getattr(cfg, "sliding_window", None)
+        full_ids = [i for i, lt in enumerate(layer_types) if lt == "full_attention"]
+        if full_ids and sliding_win is not None and int(sliding_win) <= 256:
+            # Small sliding-window layers (e.g. window=128) crop KV caches during encoding
+            # and evict recent prefix tokens if external KV is injected; bind MoKV strictly
+            # to full_attention layers so RoPE positions stay exact at any chunk length.
+            self._kv_layer_ids = full_ids
+        else:
+            self._kv_layer_ids = list(range(n_layers))
         self._kv_layer_set = set(self._kv_layer_ids)
 
         per_layer = getattr(cfg, "per_layer_config", None)
@@ -655,6 +663,11 @@ class TransformersMoKVEngine(BaseMoKVEngine):
         for lid, (pk, pv) in enumerate(prefix_kv):
             inv_f = self._layer_inv_freqs.get(lid, self._inv_freq)
             cache.update(pk.clone(), pv.clone(), lid)
+            if lid not in self._kv_layer_set:
+                if hasattr(cache, "layers") and lid < len(cache.layers):
+                    if hasattr(cache.layers[lid], "cumulative_length"):
+                        cache.layers[lid].cumulative_length = prefix_len + total_mem
+                continue
             if hasattr(cache, "layers") and lid < len(cache.layers):
                 if hasattr(cache.layers[lid], "cumulative_length"):
                     cache.layers[lid].cumulative_length = prefix_len
