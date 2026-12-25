@@ -677,7 +677,31 @@ class TransformersMoKVEngine(BaseMoKVEngine):
                     )
                 else:
                     pk_use = pk.clone()
-                cache.update(pk_use, pv.clone(), lid)
+                pv_use = pv.clone()
+                # DynamicSlidingWindowLayer.get_mask_sizes() expects buffer length ==
+                # min(sliding_window - 1, cumulative_length). When prefix_len < sliding_window - 1
+                # and total_mem > 0, left-pad neutral zero slots so shifted prefix_kv sits at
+                # the right end immediately adjacent to query positions [prefix_len + total_mem ..].
+                sw = None
+                if hasattr(cache, "layers") and lid < len(cache.layers):
+                    sw = getattr(cache.layers[lid], "sliding_window", None)
+                if sw is not None and total_mem > 0:
+                    target_len = min(int(sw) - 1, prefix_len + total_mem)
+                    pad_len = target_len - int(pk_use.shape[2])
+                    if pad_len > 0:
+                        k_pad = torch.zeros(
+                            (pk_use.shape[0], pk_use.shape[1], pad_len, pk_use.shape[3]),
+                            device=pk_use.device,
+                            dtype=pk_use.dtype,
+                        )
+                        v_pad = torch.zeros(
+                            (pv_use.shape[0], pv_use.shape[1], pad_len, pv_use.shape[3]),
+                            device=pv_use.device,
+                            dtype=pv_use.dtype,
+                        )
+                        pk_use = torch.cat([k_pad, pk_use], dim=2)
+                        pv_use = torch.cat([v_pad, pv_use], dim=2)
+                cache.update(pk_use, pv_use, lid)
                 if hasattr(cache, "layers") and lid < len(cache.layers):
                     if hasattr(cache.layers[lid], "cumulative_length"):
                         cache.layers[lid].cumulative_length = prefix_len + total_mem

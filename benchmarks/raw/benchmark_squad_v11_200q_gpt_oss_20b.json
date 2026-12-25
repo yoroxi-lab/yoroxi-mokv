@@ -1,0 +1,162 @@
+{
+  "benchmark": "public_squad_v11_200q",
+  "dataset": "Stanford SQuAD v1.1 dev",
+  "model": "openai/gpt-oss-20b",
+  "quant": "k8v4",
+  "max_tokens": 192,
+  "dense_embedder": "sentence-transformers/all-MiniLM-L6-v2",
+  "dense_recall_at_1": "131/200",
+  "mokv_router_recall_at_1": "113/200",
+  "mokv_encode_s": 21.94,
+  "mokv_disk_mb": 457.48,
+  "results": [
+    {
+      "condition": "no_memory",
+      "substring_acc": "50/200 (25.0%)",
+      "mean_f1": 17.3,
+      "mean_prompt_tokens": 86.1,
+      "total_wall_s": 1019.43,
+      "samples": [
+        {
+          "title": "Super_Bowl_50",
+          "q": "Which NFL team represented the AFC at Super Bowl 50?",
+          "golds": [
+            "Denver Broncos"
+          ],
+          "out": "Denver Broncos",
+          "ok": true
+        },
+        {
+          "title": "Super_Bowl_50",
+          "q": "Which Carolina Panthers player was named Most Valuable Player?",
+          "golds": [
+            "Cam Newton"
+          ],
+          "out": "analysisThe user asks: \"Answer with ONLY the short answer phrase: Which Carolina Panthers player was named Most Valuable Player?\" They want a short answer phrase. They didn't specify a year. The question: \"Which Carolina Panthers player was named Most Valuable Player?\" This could refer to a specific award. The Panthers have had MVP awards in various contexts: NFL MVP, Pro Bowl MVP, etc. The question likely refers to the NFL MVP award for a season. The Panthers have never had an NFL MVP. But maybe they refer to the Panthers' team MVP award? Or the Panthers' MVP in a specific game? The question is ambiguous. But maybe they refer to the Panthers' MVP in the 2023 season? The Panthers had a player named MVP? The Panthers have a \"MVP\" award for the team: \"MVP\" is often given to a player each season. The Panthers' team MVP for 2023 was maybe Christian Mc",
+          "ok": false
+        },
+        {
+          "title": "Super_Bowl_50",
+          "q": "Who was the Super Bowl 50 MVP?",
+          "golds": [
+            "Miller",
+            "Von Miller"
+          ],
+          "out": "Von Miller",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "condition": "dense_embedding_rag",
+      "substring_acc": "143/200 (71.5%)",
+      "mean_f1": 64.2,
+      "mean_prompt_tokens": 236.0,
+      "total_wall_s": 758.79,
+      "samples": [
+        {
+          "title": "Super_Bowl_50",
+          "q": "Which NFL team represented the AFC at Super Bowl 50?",
+          "golds": [
+            "Denver Broncos"
+          ],
+          "out": "Denver Broncos",
+          "ok": true
+        },
+        {
+          "title": "Super_Bowl_50",
+          "q": "Which Carolina Panthers player was named Most Valuable Player?",
+          "golds": [
+            "Cam Newton"
+          ],
+          "out": "Cam Newton",
+          "ok": true
+        },
+        {
+          "title": "Super_Bowl_50",
+          "q": "Who was the Super Bowl 50 MVP?",
+          "golds": [
+            "Miller",
+            "Von Miller"
+          ],
+          "out": "analysisWe need to answer: \"Who was the Super Bowl 50 MVP?\" The passage is about Super Bowl 50 pregame ceremony. The question: \"Who was the Super Bowl 50 MVP?\" The answer: \"Tom Brady\" or \"Peyton Manning\"? Wait, Super Bowl 50 MVP was Tom Brady? Actually, Super Bowl 50 was played on February 7, 2016, between the Denver Broncos and the Carolina Panthers. The MVP was Tom Brady, the quarterback of the New England Patriots? Wait, no, Tom Brady was not in that game. The MVP of Super Bowl 50 was Tom Brady? Wait, no, Tom Brady was not playing. The MVP of Super Bowl 50 was Tom Brady? Let's recall: Super Bowl 50 MVP was Tom Brady? Actually, the MVP of Super Bowl 50 was Tom Brady? Wait, I'm mixing. Let's recall: Super Bowl 50 was between the",
+          "ok": false
+        }
+      ]
+    },
+    {
+      "condition": "mokv_router_rag",
+      "substring_acc": "133/200 (66.5%)",
+      "mean_f1": 60.5,
+      "mean_prompt_tokens": 198.2,
+      "total_wall_s": 784.11,
+      "samples": [
+        {
+          "title": "Super_Bowl_50",
+          "q": "Which NFL team represented the AFC at Super Bowl 50?",
+          "golds": [
+            "Denver Broncos"
+          ],
+          "out": "Denver Broncos",
+          "ok": true
+        },
+        {
+          "title": "Super_Bowl_50",
+          "q": "Which Carolina Panthers player was named Most Valuable Player?",
+          "golds": [
+            "Cam Newton"
+          ],
+          "out": "Cam Newton",
+          "ok": true
+        },
+        {
+          "title": "Super_Bowl_50",
+          "q": "Who was the Super Bowl 50 MVP?",
+          "golds": [
+            "Miller",
+            "Von Miller"
+          ],
+          "out": "Von Miller",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "condition": "mokv_k8v4_top1",
+      "substring_acc": "149/200 (74.5%)",
+      "mean_f1": 56.5,
+      "mean_prompt_tokens": 86.1,
+      "total_wall_s": 870.81,
+      "samples": [
+        {
+          "title": "Super_Bowl_50",
+          "q": "Which NFL team represented the AFC at Super Bowl 50?",
+          "golds": [
+            "Denver Broncos"
+          ],
+          "out": "Denver Broncos",
+          "ok": true
+        },
+        {
+          "title": "Super_Bowl_50",
+          "q": "Which Carolina Panthers player was named Most Valuable Player?",
+          "golds": [
+            "Cam Newton"
+          ],
+          "out": "Cam Newton",
+          "ok": true
+        },
+        {
+          "title": "Super_Bowl_50",
+          "q": "Who was the Super Bowl 50 MVP?",
+          "golds": [
+            "Miller",
+            "Von Miller"
+          ],
+          "out": "Von Miller",
+          "ok": true
+        }
+      ]
+    }
+  ]
+}

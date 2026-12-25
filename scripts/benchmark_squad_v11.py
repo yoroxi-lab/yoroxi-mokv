@@ -64,13 +64,38 @@ def substring_match(pred: str, golds: list[str]) -> bool:
     return any(normalize_answer(g) in np_pred for g in golds if normalize_answer(g))
 
 
+def extract_final_answer(text: str) -> str:
+    """Strip reasoning/thinking blocks (Qwen3 <think>...</think>, gpt-oss analysis...assistantfinal)."""
+    s = text.strip()
+    if "</think>" in s:
+        s = s.split("</think>", 1)[1].strip()
+    elif s.startswith("<think>"):
+        s = s[len("<think>"):].strip()
+    if "assistantfinal" in s:
+        s = s.split("assistantfinal", 1)[1].strip()
+    elif "<|channel|>final<|message|>" in s:
+        s = s.split("<|channel|>final<|message|>", 1)[1].strip()
+    return s
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="google/gemma-4-E2B-it")
+    ap.add_argument("--quant", default="int4", choices=["int4", "k8v4", "int8", "fp16"])
+    ap.add_argument("--max-tokens", type=int, default=24)
+    ap.add_argument("--no-think", action="store_true", help="Append /no_think for Qwen3 thinking models")
     ap.add_argument("--embedder", default="sentence-transformers/all-MiniLM-L6-v2")
     ap.add_argument("--limit", type=int, default=200)
     ap.add_argument("--output", default="")
     args = ap.parse_args()
+
+    qmap = {
+        "int4": QuantFormat.INT4_G32,
+        "k8v4": QuantFormat.K8V4,
+        "int8": QuantFormat.INT8_PER_ROW,
+        "fp16": QuantFormat.FP16,
+    }
+    qfmt = qmap[args.quant]
 
     tmp = Path(tempfile.mkdtemp(prefix="mokv_squad_"))
     try:
@@ -130,7 +155,7 @@ def main() -> None:
         eng = TransformersMoKVEngine(
             args.model,
             store_dir=tmp / "store",
-            quant_format=QuantFormat.INT4_G32,
+            quant_format=qfmt,
             supersede_jaccard=0.0,
             router_config=MoKVRouterConfig(top_k=1, content_token_filter=True),
         )
@@ -165,15 +190,18 @@ def main() -> None:
                         prompt = f"Answer with ONLY the short answer phrase: {q}"
                 else:
                     prompt = f"Answer with ONLY the short answer phrase: {q}"
+                if args.no_think:
+                    prompt = prompt + " /no_think"
                 t0 = time.perf_counter()
-                res = eng.generate([{"role": "user", "content": prompt}], max_tokens=24, temperature=0.0, mokv_mode=mode, namespace="squad")
+                res = eng.generate([{"role": "user", "content": prompt}], max_tokens=args.max_tokens, temperature=0.0, mokv_mode=mode, namespace="squad")
                 walls.append(time.perf_counter() - t0)
                 ptoks.append(res.prompt_tokens)
-                ok = substring_match(res.text, it["golds"])
-                f1s.append(token_f1(res.text, it["golds"]))
+                ans = extract_final_answer(res.text)
+                ok = substring_match(ans, it["golds"])
+                f1s.append(token_f1(ans, it["golds"]))
                 sub_ok += int(ok)
                 if idx < 3:
-                    samples.append({"title": it["title"], "q": q, "golds": it["golds"], "out": res.text.strip(), "ok": ok})
+                    samples.append({"title": it["title"], "q": q, "golds": it["golds"], "out": ans, "ok": ok})
             rec = {
                 "condition": name,
                 "substring_acc": f"{sub_ok}/{len(items)} ({100*sub_ok/len(items):.1f}%)",
@@ -189,7 +217,7 @@ def main() -> None:
             eval_cond("no_memory", "off", "none"),
             eval_cond("dense_embedding_rag", "off", "dense"),
             eval_cond("mokv_router_rag", "off", "mokv_router"),
-            eval_cond("mokv_int4_top1", "auto", "none"),
+            eval_cond(f"mokv_{args.quant}_top1", "auto", "none"),
         ]
         if args.output:
             Path(args.output).write_text(
@@ -198,6 +226,8 @@ def main() -> None:
                         "benchmark": "public_squad_v11_200q",
                         "dataset": "Stanford SQuAD v1.1 dev",
                         "model": args.model,
+                        "quant": args.quant,
+                        "max_tokens": args.max_tokens,
                         "dense_embedder": args.embedder,
                         "dense_recall_at_1": f"{dense_r1}/{len(items)}",
                         "mokv_router_recall_at_1": f"{mokv_r1}/{len(items)}",
