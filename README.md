@@ -33,6 +33,7 @@ All benchmarks are run exclusively on `yoroxi-mokv`'s built-in Python/PyTorch en
 - **Zero-Loss `int4` Quantization**: `int4` (`14.94 MB`), `int8` (`22.33 MB`), and `fp16` (`38.88 MB`) achieve identical **`95/100`** accuracy (`2.60×` disk savings).
 - **Large-Scale Router (`N = 1,000 .. 10,000`)**: `content_token_filter=True` eliminates natural-language false positives (`40% -> 0%`) and speeds up `N=1,000` p95 routing by **`4.66×`** (`0.123 ms`).
 - **Large-File Encoding & PCIe Gen 4 ×4 H2D Transfer (`Linux v6.12 net/tls/tls_sw.c`, 2,790 lines / 27,824 tokens)**: Encodes the entire file into `142` `int4` `.mokv` chunks in **`8.41 s`** (**`-99.64%`** query prompt tokens), with **`1.88 ms` p50** PCIe H2D KV transfer (`3.75 GB/s` effective).
+- **Autonomous Multi-File Agent Audit (`Linux v6.12 net/tls/`, 12 files / 7,359 lines, `openai/gpt-oss-20b` MXFP4 + `k8v4`, 10 seeds × 3-way = 30 sessions)**: Under a 2,048-token auto-compaction budget on a single 16 GB GPU, both `mokv_on_hybrid` and `mokv_on_folded` (zero raw code in context from `read`) boost vulnerable transmit-function discovery from **`3/10 (30%)` → `8/10 (80%, 2.67×)`**, with `mokv_on_folded` cutting auto-compactions by **`-62%`** (`3.40 -> 1.30`) and **0/30** garbled outputs.
 
 ---
 
@@ -180,3 +181,13 @@ If you use or build upon MoKV, please cite:
 `yoroxi-mokv` is intentionally licensed under the permissive **MIT License** with no legal restrictions on commercial, closed-source, or research use. We do not impose legally binding conditions beyond standard MIT copyright notice retention.
 
 **Non-binding author statement**: While we place no legal restriction on who may use this work, we find it deeply regrettable if organizations or services that enforce anti-distillation terms or otherwise impede open AI research and competition rely on open work such as this. If you incorporate MoKV's implementation, architecture, or ideas into a model, training pipeline, inference engine, or service, we strongly appreciate clear attribution to `yoroxi-mokv` and [DOI: 10.5281/zenodo.25616974](https://doi.org/10.5281/zenodo.25616974).
+
+## Star History
+
+<a href="https://www.star-history.com/#yoroxi-lab/yoroxi-mokv&Date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=yoroxi-lab/yoroxi-mokv&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=yoroxi-lab/yoroxi-mokv&type=Date" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=yoroxi-lab/yoroxi-mokv&type=Date" />
+ </picture>
+</a>

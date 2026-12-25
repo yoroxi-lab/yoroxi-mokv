@@ -23,7 +23,7 @@ All benchmarks below were run exclusively on **`yoroxi-mokv`'s built-in Python/P
 | **CPU** | Intel Core i9-12900 (12th Gen) |
 | **System DRAM** | 128 GB (123 GiB usable) |
 | **Inference Engine** | `yoroxi-mokv` built-in `TransformersMoKVEngine` (PyTorch + HuggingFace Transformers, no external server) |
-| **Model** | `google/gemma-4-E2B-it` (`bfloat16` weights) |
+| **Models** | `google/gemma-4-E2B-it` (`bfloat16` weights); `openai/gpt-oss-20b` (native `MXFP4` 4-bit weights, `13.78 GB` VRAM) |
 
 ---
 
@@ -135,4 +135,34 @@ Measures real-world large-file ingestion and Host-to-Device (H2D) `.mokv` KV tra
 | Mean query wall time (10 trials, `max_tokens=512`) | `mokv_off`: `10.40 s` vs `mokv_on`: `11.89 s` (`+1.49 s` total across 4–9 dynamic chunk mounts) |
 
 ### Honest Model-Scale Boundary Note
-In the same 10-trial blind symptom-only kernel CVE query (`mokv_off` vs `mokv_on`), `google/gemma-4-E2B-it` (2B parameters) scored **`0/10`** on exact vulnerable symbol identification (`tls_sw_sendmsg_locked` / `sk_msg_memcopy_from_iter`) even when `mokv_on` dynamically routed the relevant `tls_sw_sendmsg_splice` / `tls_sw_sendmsg_locked` chunks. This is an important, honest boundary result: **MoKV delivers external memory with sub-2 ms PCIe H2D overhead and 100% factual recall (Section 1), but complex multi-function kernel vulnerability reasoning still requires a larger base model's reasoning capacity.**
+In the same 10-trial blind symptom-only kernel CVE query (`mokv_off` vs `mokv_on`), `google/gemma-4-E2B-it` (2B parameters) scored **`0/10`** on exact vulnerable symbol identification (`tls_sw_sendmsg_locked` / `sk_msg_memcopy_from_iter`) even when `mokv_on` dynamically routed the relevant `tls_sw_sendmsg_splice` / `tls_sw_sendmsg_locked` chunks. This is an important, honest boundary result: **MoKV delivers external memory with sub-2 ms PCIe H2D overhead and 100% factual recall (Section 1), but complex multi-function kernel vulnerability reasoning requires a larger base model (tested next in Section 5 with `openai/gpt-oss-20b`).**
+
+---
+
+## 5. Autonomous Multi-File Agent Audit — Linux v6.12 `net/tls/` (3-Way Ablation, 10 Seeds = 30 Sessions)
+
+Tests a realistic coding agent (`ls` / `grep` / `read`, up to 10 steps) autonomously auditing the **entire Linux v6.12 `net/tls/` directory** (**12 files, 7,359 lines**) for the `msg_plaintext` / `sg.curr` wrap-around vulnerability (CVE-2026-145930, no CVE ID or filename given in the prompt) under a strict **2,048-token context budget** with automatic compaction on an idle 16 GB consumer GPU.
+
+- **Model & KV Format**: `openai/gpt-oss-20b` (native `MXFP4`, `13.78 GB` VRAM) + `.mokv` **`k8v4`** (`K = INT8_PER_ROW`, `V = INT4_G32`) on `full_attention` layers with sliding-window RoPE alignment.
+- **3-Way Ablation Design** (cleanly separating MoKV memory rescue from prompt folding):
+  1. **`mokv_off`** (Standard Agent): `read` puts raw code into context; auto-compaction summarizes older turns whenever prompt > 2,048 tokens.
+  2. **`mokv_on_hybrid`** (Context + `.mokv k8v4` Backup): `read` puts raw code into context **and** saves chunks to `.mokv`; when auto-compaction evicts earlier files from the prompt, `.mokv` rescues them during decode.
+  3. **`mokv_on_folded`** (Zero-Code-in-Context): `read` **never** puts raw source code into context — it encodes directly to `.mokv (k8v4)` and returns only a metadata stub (`file`, `lines`, `chunks`), forcing the agent to rely strictly on `.mokv` external KV memory.
+- **Reproduce**:
+  ```bash
+  python scripts/benchmark_net_tls_agent.py \
+    --model openai/gpt-oss-20b --quant k8v4 \
+    --context-budget 2048 --max-steps 10 --seeds 1,2,3,4,5,6,7,8,9,10
+  ```
+- **Raw Data**: [benchmark_net_tls_3way_10seeds.json](raw/benchmark_net_tls_3way_10seeds.json)
+
+| Condition (`10 seeds` each, `T = 0.2`) | Garbled Output | `tls_sw.c` Found | `tls_sw_sendmsg_locked` | `tls_sw_sendmsg_splice` | `sk_msg_memcopy_from_iter` | **Any Vulnerable Fn** | Mean Compactions | Mean `.mokv` Encode | Mean Wall |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| ① `mokv_off` (Context + 2K Compaction) | 0/10 | 10/10 | 2/10 (20%) | 2/10 (20%) | 0/10 (0%) | **3/10 (30%)** | 3.40 | 0.00 s | 36.25 s |
+| **② `mokv_on_hybrid`** (Context + `.mokv k8v4`) | **0/10** | **10/10** | **6/10 (60%, 3.0×)** | **5/10 (50%, 2.5×)** | **1/10 (10%)** | **8/10 (80%, 2.67×)** | 3.50 | 6.61 s | 54.34 s |
+| **③ `mokv_on_folded`** (`read` = `.mokv` Only) | **0/10** | **10/10** | **4/10 (40%, 2.0×)** | **6/10 (60%, 3.0×)** | 0/10 (0%) | **8/10 (80%, 2.67×)** | **1.30 (-62%)** | 6.74 s | 55.03 s |
+
+**Key Takeaways**:
+- **① vs ② (Compaction Rescue)**: Under identical 2K auto-compaction (~3.4–3.5 compactions/session), adding `.mokv (k8v4)` boosts vulnerable transmit-function identification from **30% → 80% (`2.67×`)** (`tls_sw_sendmsg_locked` **20% → 60%**, `3.0×`).
+- **② vs ③ (Zero-Code-in-Context)**: Even when `read` puts **zero source code** into the prompt, `mokv_on_folded` matches the **80% (`8/10`)** vulnerable-function discovery rate while cutting auto-compactions by **-62%** (`3.40 → 1.30`).
+- **Stability**: **0/30** garbled outputs across all 30 autonomous multi-turn sessions on a hybrid sliding-window (`window=128`) + full-attention 20B MoE model.

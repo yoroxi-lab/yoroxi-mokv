@@ -31,6 +31,7 @@
 - **`int4` 量子化劣化ゼロ**: `int4`（`14.94 MB`）・`int8`（`22.33 MB`）・`fp16`（`38.88 MB`）で精度完全一致（**`95/100`**、`2.60×` 圧縮）。
 - **大規模ルータースケーリング（`N = 1,000 .. 10,000`）**: `content_token_filter=True` で自然文誤発火を `40% → 0%` に解消し、`N=1,000` p95 遅延を **`4.66×` 高速化**（`0.123 ms`）。
 - **大規模ファイル記憶化 & PCIe Gen 4 ×4 H2D 転送（Linux v6.12 `net/tls/tls_sw.c`, 2,790 行 / 27,824 tok）**: 全ファイルを **`8.41 秒`** で `142` 個の `int4` `.mokv` へ記憶化（クエリプロンプト **`-99.64%`**）、PCIe H2D KV 転送 **p50 `1.88 ms`**（実効 `3.75 GB/s`）。
+- **自律マルチファイル調査（Linux v6.12 `net/tls/` 全 12 ファイル / 7,359 行、`openai/gpt-oss-20b` MXFP4 ＋ `k8v4`、3 条件 × 10 シード＝30 セッション）**: 16 GB 単一 GPU・2,048 トークン自動コンパクション条件で、脆弱性送信関数の特定率を **`3/10 (30%)` → `8/10 (80%, 2.67 倍)`** へ向上（`mokv_on_folded` は `read` 本文を一切コンテキストに載せずコンパクション回数を **`-62%`** 削減、全 30 セッションで出力崩壊 **0/30**）。
 
 ---
 
@@ -129,3 +130,13 @@ pytest
 `yoroxi-mokv` は、オープンソース推論基盤や研究開発・商用利用を問わず広く利用できるよう、法的制限の少ない **MIT ライセンス** で公開しています。
 
 **著者からの声明（法的拘束力なし）**：本ライセンスに法的な利用禁止条項は設けていませんが、オープンな知識や研究の恩恵を受けながら、自社サービスの出力に対する蒸留や競合・コミュニティの進化を妨げる規約を掲げる事業者によって本技術が利用されることは、著者として極めて遺憾に思います。また、本プロジェクトの実装・設計思想・ノウハウをシステムやモデル学習に活用される場合は、`yoroxi-mokv` および [DOI: 10.5281/zenodo.25616974](https://doi.org/10.5281/zenodo.25616974) のクレジットを明記していただけると幸いです。
+
+## Star History
+
+<a href="https://www.star-history.com/#yoroxi-lab/yoroxi-mokv&Date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=yoroxi-lab/yoroxi-mokv&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=yoroxi-lab/yoroxi-mokv&type=Date" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=yoroxi-lab/yoroxi-mokv&type=Date" />
+ </picture>
+</a>
