@@ -6,12 +6,17 @@
 
 [日本語版 README はこちら (README.ja.md)](README.ja.md) | [Full Benchmark Report (benchmarks/RESULTS.md)](benchmarks/RESULTS.md)
 
+> **Which MoKV repo should I use?**
+> - **Want to try in Python / OpenAI API server?** → **This repo (`yoroxi-mokv`)**
+> - **Want fast native GGUF (`llama.cpp`) on your GPU/CPU?** → [`yoroxi-mokv-llama-example`](https://github.com/yoroxi-lab/yoroxi-mokv-llama-example)
+> - **Want to read long 8K–32K+ documents on small VRAM without OOM?** → [`yoroxi-mokv-prefill`](https://github.com/yoroxi-lab/yoroxi-mokv-prefill)
+
 ## Key Benefits
 
-1. **Benefit 1 — Handle Huge Knowledge on Small VRAM (1M+ Tokens on 16 GB GPU)**: Even a 128K-context model (`google/gemma-4-E2B-it`) recalls **`20/20 (100%)`** across a **`1,000,245`-token** corpus (`7.6×` beyond its context limit, `0/10` false positives) on a single 16 GB GPU.
-2. **Benefit 2 — Fast Responses Without Prompt Bloat**: Your prompt never gets longer (`+0` tokens) and your prefix cache stays 100% intact. After one-time offline `.mokv` encoding, queries run faster than same-retriever RAG (`0.339 s` vs `0.352 s` at 1M tokens; `18.09 s` vs `20.13 s` on 100-Q).
-3. **Benefit 3 — Instant Remember & Instant Forget, Zero Training**: No fine-tuning, no LoRA, no external embedding model, and no vector DB. Save `.mokv` files on disk to remember instantly, delete a file (`rm <id>.mokv`) to forget completely, and avoid the Reversal Curse (`30/30 = 100%` both `A → B` and `B → A`).
-4. **Proven on Real Codebases & Public Datasets**: Boosts Linux v6.12 `net/tls/` vulnerability discovery from **`30% → 80% (2.67×)`** (`openai/gpt-oss-20b`, `-62%` compactions). On Stanford SQuAD v1.1 (200-Q across 3 model families), MoKV beats Dense RAG on Substring Accuracy on 2 of 3 models (`Qwen3-0.6B` & `gpt-oss-20b`) and matches/beats same-router RAG on Token F1 (`Gemma-4-E2B`), all at **`+0` prompt tokens** (while Dense RAG still leads on raw Token F1 with the lexical router; see [`docs/evals/squad_v11.md`](docs/evals/squad_v11.md)).
+1. **Benefit 1 — Search Huge Knowledge on Small VRAM (1M+ Tokens on 16 GB GPU)**: Even a 128K-context model (`google/gemma-4-E2B-it`) accurately retrieves facts (`20/20 = 100%`, `0/10` false triggers) across **`1,000,245` tokens** (`7.6×` beyond its context limit) on a single 16 GB GPU *(targeted recall across a large library, not simultaneous full-corpus summarization)*.
+2. **Benefit 2 — Fast Responses Without Growing Your Prompt**: Your prompt never gets longer (`+0` tokens) and your chat cache stays intact. After one-time offline `.mokv` encoding, queries run faster than RAG using the same search step (`0.339 s` vs `0.352 s` at 1M tokens; `18.09 s` vs `20.13 s` on 100-Q).
+3. **Benefit 3 — Instant Remember & Instant Forget, Zero Training**: No fine-tuning, no LoRA, no embedding model, and no vector database. Save `.mokv` files on disk to remember immediately, delete a file (`rm <id>.mokv`) to forget completely, and answer both `"A → B"` and `"B → A"` questions (`30/30 = 100%` each way).
+4. **Proven on Real Codebases & Public Benchmarks**: Boosts Linux v6.12 `net/tls/` vulnerability discovery from **`30% → 80% (2.67×)`** (`openai/gpt-oss-20b`) while cutting conversation-history resets by **`-62%`**. Also verified on Stanford SQuAD v1.1 across 3 model families (`+0` prompt tokens; beats Dense RAG on exact-answer inclusion for 2 of 3 models while Dense RAG leads on raw Token F1 with the lexical router — see [`docs/evals/squad_v11.md`](docs/evals/squad_v11.md)).
 
 ---
 
