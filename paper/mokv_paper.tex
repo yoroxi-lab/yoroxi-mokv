@@ -137,9 +137,18 @@ To evaluate generalization at 100-question scale against standard RAG and Full-C
 Because KV tensors encode model-specific attention representations, \texttt{.mokv} files are strictly bound to their originating model (\texttt{model\_identify}); upgrading models requires re-encoding from exported text records. Additionally, when active experts exceed the reserve slot budget (\texttt{kv\_capacity}), truncation occurs (observed as a sharp recall cliff below $64$ slots in 2-file composition). Sizing \texttt{kv\_capacity} to at least $512\text{--}1{,}024$ slots avoids truncation in practice.
 
 \section{Open Science \& Reciprocal Distillation Statement}
-Modern AI systems are built upon the collective, open knowledge of humanity and open-source software communities. We reject asymmetric practices in which closed commercial AI providers train on public data and open research while prohibiting third parties from distilling, evaluating, or training on the outputs of their own models.
+The reference implementation, standalone OpenAI-compatible server, CLI/REPL tools, and binary format specifications of \textbf{MoKV} (\texttt{yoroxi-mokv}) are released under the permissive \textbf{MIT License} (\texttt{SPDX-License-Identifier: MIT}) to ensure frictionless adoption across open inference engines, academic research, and commercial deployments.
 
-To express a clear commitment to reciprocal openness, the reference implementation, standalone OpenAI-compatible server, CLI tools, and binary format specifications of \textbf{MoKV} (\texttt{yoroxi-mokv}) are released under the \textbf{Yoroxi Reciprocal Distillation License 1.0 (YRDL-1.0)} (\texttt{LicenseRef-Yoroxi-Reciprocal-Distillation-1.0}). The work is free of charge for any individual, researcher, or organization that does not prohibit distillation or research use of its covered system outputs; entities enforcing anti-distillation terms are explicitly excluded from all rights under the license.
+\textbf{Non-binding author statement}: While no legal restrictions are imposed beyond the MIT License, we find it deeply regrettable if organizations or services that enforce anti-distillation terms or impede open AI research rely on open work such as this. Whenever MoKV's code, architecture, or findings are used in inference systems, models, or training pipelines, we strongly request clear attribution to \texttt{yoroxi-mokv} and DOI \texttt{10.5281/zenodo.25616974}.
+
+\section{Revision History}
+\begin{itemize}
+    \item \textbf{v0.1.0 (Zenodo v1, 2026-12-25)}: Initial preprint and reference implementation (\texttt{.mokv} v2, Hysteresis, MMR, Novelty Gate, 12-turn C++ E2E, folded-evidence C++20 code generation).
+    \item \textbf{v0.2.0 (2026-12-25)}: Inverted-index $N=10{,}000$ scaling (\texttt{scripts/benchmark\_scale\_n10000.py}), matched-candidate std guard, $\log_{10}(N)$ floor, and non-coding 2-hop bilingual QA ($4/4$).
+    \item \textbf{v0.2.1 (2026-12-25)}: Strict \texttt{top\_k=1} 3-hop sequential mid-decode switching and natural-language \texttt{content\_token\_filter} A/B ($N=8$ FP $4/10 \rightarrow 0/10$; $N=1{,}000$ prose p95 $4.66\times$ faster).
+    \item \textbf{v0.3.0 (2026-12-25)}: Reproducible 100-question 4-way benchmark (\texttt{scripts/benchmark\_100q\_4way.py}, $99/100$ / $75/75$ at \texttt{top\_k=1}), KV quantization ablation (\texttt{int4}=\texttt{int8}=\texttt{fp16} at $95/100$, $2.60\times$ smaller), compound numeric token coalescing, rank-1 recency mount ordering, \texttt{architecture-agnostic} clarification, and honest correction of active-MoKV decode cache speedup ($+9.8\%$ to $+12.1\%$).
+    \item \textbf{v0.3.1 (Zenodo v2, 2026-12-25)}: Switched license to MIT with non-binding Open Science \& Reciprocal Distillation Statement; added \texttt{CHANGELOG.md} and in-paper Revision History.
+\end{itemize}
 
 \begin{thebibliography}{9}
 \bibitem{su2024roformer}

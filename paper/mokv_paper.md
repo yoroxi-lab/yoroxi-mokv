@@ -106,6 +106,18 @@ Prompts contain **only** metadata anchors (`file`, `file_id`, `updated_at` — z
 
 ## 3. Open Science & Reciprocal Distillation Statement
 
-Modern AI systems are built upon the collective, open knowledge of humanity and open-source software communities. We reject asymmetric practices in which closed commercial AI providers train on public data and open research while prohibiting third parties from distilling, evaluating, or training on the outputs of their own models.
+The reference implementation, standalone OpenAI-compatible server, CLI/REPL tools, and `.mokv` format specification in `yoroxi-mokv` are released under the permissive **MIT License** (`SPDX-License-Identifier: MIT`) to ensure frictionless adoption across open inference engines, research labs, and commercial deployments.
 
-The reference implementation, standalone OpenAI-compatible server, CLI tools, and `.mokv` format specification in `yoroxi-mokv` are released under the **Yoroxi Reciprocal Distillation License 1.0 (`YRDL-1.0`)**. It is free of charge for any individual, researcher, or organization that does not prohibit distillation or research use of its covered system outputs; entities enforcing anti-distillation terms are explicitly excluded from all rights under the license.
+**Non-binding author statement**: While no legal restrictions are imposed beyond the MIT License, we find it deeply regrettable if services or organizations that enforce anti-distillation terms or impede open AI research rely on open work such as this. Whenever MoKV's code, architecture, or findings are used in inference systems, models, or training pipelines, we strongly request clear attribution to `yoroxi-mokv` and DOI `10.5281/zenodo.25616974`.
+
+---
+
+## 4. Revision History
+
+| Version | Date | Summary of Changes |
+|---|---|---|
+| `v0.1.0` (Zenodo v1) | 2026-12-25 | Initial public preprint and reference implementation (`.mokv` `YRNKV002` v2, Hysteresis, MMR, Novelty Gate, 12-turn C++ E2E, folded-evidence C++20 code generation). |
+| `v0.2.0` | 2026-12-25 | Added inverted-index `N=10,000` scaling benchmark (`scripts/benchmark_scale_n10000.py`), matched-candidate std guard, `log10(N)` raw-score floor, non-coding 2-hop bilingual QA (`4/4`), and Zenodo DOI. |
+| `v0.2.1` | 2026-12-25 | Added strict `top_k=1` 3-hop sequential mid-decode switching verification and bilingual natural-language `content_token_filter` A/B (`N=8` FP `4/10 -> 0/10`, `N=1,000` prose p95 `4.66x` speedup). |
+| `v0.3.0` | 2026-12-25 | Added reproducible 100-question 4-way benchmark (`scripts/benchmark_100q_4way.py`, `99/100` / `75/75` at `top_k=1`), KV quantization ablation (`int4` = `int8` = `fp16` at `95/100`, `2.60x` smaller), compound numeric token coalescing, rank-#1 recency mount ordering, `architecture-agnostic` clarification, and honest correction of active-MoKV decode cache speedup (`+9.8%` to `+12.1%`). |
+| `v0.3.1` (Zenodo v2) | 2026-12-25 | Switched license to MIT with non-binding Open Science & Reciprocal Distillation Statement; added `CHANGELOG.md` and in-paper Revision History. |

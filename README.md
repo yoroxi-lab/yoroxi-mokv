@@ -121,6 +121,7 @@ yoroxi-mokv/
 │   ├── mokv_paper.md    # Markdown preview of the paper (English)
 │   └── mokv_paper.ja.md # Markdown preview of the paper (Japanese)
 ├── scripts/
+│   ├── benchmark_100q_4way.py    # Reproducible 100-Q 4-way (RAG vs MoKV) & quant ablation benchmark
 │   ├── benchmark_scale_n10000.py # Zero-GPU N=12..10,000 router scaling & latency benchmark
 │   ├── demo_coding_recall.py     # Multi-turn coding recall & prompt-reduction demo
 │   └── verify_format_compat.py   # Binary `.mokv` round-trip verification across quant formats
@@ -133,6 +134,7 @@ yoroxi-mokv/
 
 ## Documentation
 
+- [Changelog / Revision History](CHANGELOG.md)
 - [Architecture & Routing Guide](docs/architecture.md)
 - [`.mokv` Binary Format Specification](docs/mokv_format.md)
 - [Preprint on Zenodo (DOI: 10.5281/zenodo.25616974)](https://doi.org/10.5281/zenodo.25616974) / [LaTeX](paper/mokv_paper.tex) / [English Markdown](paper/mokv_paper.md) / [日本語 Markdown](paper/mokv_paper.ja.md)
@@ -154,7 +156,10 @@ If you use or build upon MoKV, please cite:
 }
 ```
 
-## License
+## License & Open Science Statement
 
-**Yoroxi Reciprocal Distillation License 1.0 (`YRDL-1.0`)** — `SPDX-License-Identifier: LicenseRef-Yoroxi-Reciprocal-Distillation-1.0`  
-See [LICENSE](LICENSE) for full terms. Free to use, modify, and distribute **provided that any AI system/service using this work does not prohibit distillation/training from its outputs** (entities with anti-distillation terms are excluded from all rights, including training/ingestion).
+**MIT License** (`SPDX-License-Identifier: MIT`) — see [LICENSE](LICENSE) for full terms.
+
+`yoroxi-mokv` is intentionally licensed under the permissive **MIT License** with no legal restrictions on commercial, closed-source, or research use. We do not impose legally binding conditions beyond standard MIT copyright notice retention.
+
+**Non-binding author statement**: While we place no legal restriction on who may use this work, we find it deeply regrettable if organizations or services that enforce anti-distillation terms or otherwise impede open AI research and competition rely on open work such as this. If you incorporate MoKV's implementation, architecture, or ideas into a model, training pipeline, inference engine, or service, we strongly appreciate clear attribution to `yoroxi-mokv` and [DOI: 10.5281/zenodo.25616974](https://doi.org/10.5281/zenodo.25616974).

@@ -90,6 +90,7 @@ pytest
 
 ## ドキュメント
 
+- [変更履歴 (CHANGELOG.md)](CHANGELOG.md)
 - [アーキテクチャとルーティング設計 (docs/architecture.md)](docs/architecture.md)
 - [`.mokv` バイナリフォーマット仕様 (docs/mokv_format.md)](docs/mokv_format.md)
 - [論文ドラフト 日本語版 (paper/mokv_paper.ja.md)](paper/mokv_paper.ja.md) / [English (paper/mokv_paper.md)](paper/mokv_paper.md) / [LaTeX (paper/mokv_paper.tex)](paper/mokv_paper.tex) / [Zenodo DOI (10.5281/zenodo.25616974)](https://doi.org/10.5281/zenodo.25616974)
@@ -109,7 +110,10 @@ pytest
 }
 ```
 
-## ライセンス
+## ライセンスとオープンサイエンスに関する声明
 
-**Yoroxi Reciprocal Distillation License 1.0 (`YRDL-1.0`)** — `SPDX-License-Identifier: LicenseRef-Yoroxi-Reciprocal-Distillation-1.0`  
-詳細は [LICENSE](LICENSE) を参照してください。本技術を使用したモデルの出力に対する蒸留・研究利用を禁止しない限り、個人・研究機関・企業を問わず無償で利用・改変・再配布できます（蒸留禁止規約を持つ事業者は学習・取り込みを含む一切の許諾対象外です）。
+**MIT License**（`SPDX-License-Identifier: MIT`）— 全文は [LICENSE](LICENSE) を参照してください。
+
+`yoroxi-mokv` は、オープンソース推論基盤や研究開発・商用利用を問わず広く利用できるよう、法的制限の少ない **MIT ライセンス** で公開しています。
+
+**著者からの声明（法的拘束力なし）**：本ライセンスに法的な利用禁止条項は設けていませんが、オープンな知識や研究の恩恵を受けながら、自社サービスの出力に対する蒸留や競合・コミュニティの進化を妨げる規約を掲げる事業者によって本技術が利用されることは、著者として極めて遺憾に思います。また、本プロジェクトの実装・設計思想・ノウハウをシステムやモデル学習に活用される場合は、`yoroxi-mokv` および [DOI: 10.5281/zenodo.25616974](https://doi.org/10.5281/zenodo.25616974) のクレジットを明記していただけると幸いです。
