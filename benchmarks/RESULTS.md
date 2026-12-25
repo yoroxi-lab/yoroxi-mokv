@@ -151,7 +151,7 @@ In the same 10-trial blind symptom-only kernel CVE query (`mokv_off` vs `mokv_on
 
 ## 5. Autonomous Multi-File Agent Audit — Linux v6.12 `net/tls/` (3-Way Ablation, 10 Seeds = 30 Sessions)
 
-Tests a realistic coding agent (`ls` / `grep` / `read`, up to 10 steps) autonomously auditing the **entire Linux v6.12 `net/tls/` directory** (**12 files, 7,359 lines**) for the `msg_plaintext` / `sg.curr` wrap-around vulnerability (CVE-2026-145930, no CVE ID or filename given in the prompt) under a strict **2,048-token context budget** with automatic compaction on an idle 16 GB consumer GPU.
+Tests a realistic coding agent (`ls` / `grep` / `read`, up to 10 steps) autonomously auditing the **entire Linux v6.12 `net/tls/` directory** (**12 files, 7,359 lines**) for the `msg_plaintext` / `sg.curr` wrap-around vulnerability (CVE-2026-145930; no CVE ID given in `USER_TASK`. *Transparency note*: in the recorded JSON run, the illustrative `SYSTEM_PROMPT` tool-format example included `read` on `tls_sw.c`, applied identically across all 3 conditions — hence `tls_sw.c Found = 10/10` for all 3; the primary metric is identifying the exact vulnerable C functions after compaction, and the script's tool example has since been replaced with generic `example.c`.) under a strict **2,048-token context budget** with automatic compaction on an idle 16 GB consumer GPU.
 
 - **Model & KV Format**: `openai/gpt-oss-20b` (native `MXFP4`, `13.78 GB` VRAM) + `.mokv` **`k8v4`** (`K = INT8_PER_ROW`, `V = INT4_G32`) on `full_attention` layers with sliding-window RoPE alignment.
 - **3-Way Ablation Design** (cleanly separating MoKV memory rescue from prompt folding):
@@ -182,7 +182,7 @@ Tests a realistic coding agent (`ls` / `grep` / `read`, up to 10 steps) autonomo
 
 ## 6. 1,000,000-Token Corpus on a 128K-Context Model (Single 16 GB Consumer GPU)
 
-Demonstrates reading a **1,000,245-token non-repeating corpus** (`7.6×` larger than the model's hard `131,072`-token context limit) on a single `16 GB` consumer GPU (`google/gemma-4-E2B-it`, `INT4_G32`) with `+0` extra prompt tokens.
+Demonstrates targeted retrieval over a **1,000,245-token synthetic template-filled corpus** (`7.6×` larger than the model's hard `131,072`-token context limit; 3,000 unique multi-domain synthetic reports where the 20 needle proper nouns do not appear in filler) on a single `16 GB` consumer GPU (`google/gemma-4-E2B-it`, `INT4_G32`) with `+0` extra prompt tokens.
 
 - **Corpus & Encoding**: `3,000` unique multi-domain technical reports (~333 tokens/chunk, kept `< sliding_window=512`), totaling **`1,000,245` tokens** → **`8.26 GB`** on disk (`int4`), encoded once in **`425.02 s`** (`2,353 tok/s`).
 - **Sample Stored Document (Depth 0–10%)**:

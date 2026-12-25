@@ -41,10 +41,10 @@ You have 3 read-only tools. To call a tool, output ONLY a single JSON code block
 {"tool": "ls", "args": {"path": "."}}
 ```
 ```json
-{"tool": "grep", "args": {"pattern": "msg_plaintext", "path": "."}}
+{"tool": "grep", "args": {"pattern": "example_symbol", "path": "."}}
 ```
 ```json
-{"tool": "read", "args": {"path": "tls_sw.c"}}
+{"tool": "read", "args": {"path": "example.c"}}
 ```
 (Optional for `read`: `"start_line"` and `"end_line"` integers; omit them to read the full file.)
 

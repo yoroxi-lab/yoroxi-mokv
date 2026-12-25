@@ -10,13 +10,14 @@
 > - **Want to try in Python / OpenAI API server?** → **This repo (`yoroxi-mokv`)**
 > - **Want fast native GGUF (`llama.cpp`) on your GPU/CPU?** → [`yoroxi-mokv-llama-example`](https://github.com/yoroxi-lab/yoroxi-mokv-llama-example)
 > - **Want to read long 8K–32K+ documents on small VRAM without OOM?** → [`yoroxi-mokv-prefill`](https://github.com/yoroxi-lab/yoroxi-mokv-prefill)
+> - **Want a minimal Hybrid Linear+Full Attention (2-bit MoE) PoC?** → [`yoroxi-mokv-strata-example`](https://github.com/yoroxi-lab/yoroxi-mokv-strata-example)
 
 ## Key Benefits
 
-1. **Benefit 1 — Search Huge Knowledge on Small VRAM (1M+ Tokens on 16 GB GPU)**: Even a 128K-context model (`google/gemma-4-E2B-it`) accurately retrieves facts (`20/20 = 100%`, `0/10` false triggers) across **`1,000,245` tokens** (`7.6×` beyond its context limit) on a single 16 GB GPU *(targeted recall across a large library, not simultaneous full-corpus summarization)*.
-2. **Benefit 2 — Fast Responses Without Growing Your Prompt**: Your prompt never gets longer (`+0` tokens) and your chat cache stays intact. After one-time offline `.mokv` encoding, queries run faster than RAG using the same search step (`0.339 s` vs `0.352 s` at 1M tokens; `18.09 s` vs `20.13 s` on 100-Q).
+1. **Benefit 1 — Search Huge Knowledge on Small VRAM (1M+ Tokens on 16 GB GPU)**: Even a 128K-context model (`google/gemma-4-E2B-it`) retrieves targeted facts (`20/20 = 100%`, `0/10` false triggers) across a **`1,000,245`-token synthetic corpus** (`7.6×` beyond its context limit, `8.26 GB` on disk, `425 s` one-time offline encode) on a single 16 GB GPU *(targeted recall across a large library, not simultaneous full-corpus summarization)*.
+2. **Benefit 2 — Keep Prompts Short (`+0` Tokens) & Prefix Cache Intact**: Your prompt never gets longer (`+0` tokens) and your chat cache stays intact. On `google/gemma-4-E2B-it`, queries run faster than same-retriever RAG (`0.339 s` vs `0.352 s` at 1M tokens; `18.09 s` vs `20.13 s` on 100-Q; `26.19 s` vs `32.78 s` on SQuAD). *Trade-off*: in this pure-Python reference engine, wall time can be slower than RAG on models that emit longer answers or switch experts mid-decode (e.g., `Qwen3-0.6B` / `gpt-oss-20b` on SQuAD and `net/tls/`); for native C++ decode speed, see [`yoroxi-mokv-llama-example`](https://github.com/yoroxi-lab/yoroxi-mokv-llama-example).
 3. **Benefit 3 — Instant Remember & Instant Forget, Zero Training**: No fine-tuning, no LoRA, no embedding model, and no vector database. Save `.mokv` files on disk to remember immediately, delete a file (`rm <id>.mokv`) to forget completely, and answer both `"A → B"` and `"B → A"` questions (`30/30 = 100%` each way).
-4. **Proven on Real Codebases & Public Benchmarks**: Boosts Linux v6.12 `net/tls/` vulnerability discovery from **`30% → 80% (2.67×)`** (`openai/gpt-oss-20b`) while cutting conversation-history resets by **`-62%`**. Also verified on Stanford SQuAD v1.1 across 3 model families (`+0` prompt tokens; beats Dense RAG on exact-answer inclusion for 2 of 3 models while Dense RAG leads on raw Token F1 with the lexical router — see [`docs/evals/squad_v11.md`](docs/evals/squad_v11.md)).
+4. **Proven on Real Codebases & Public Benchmarks**: Boosts Linux v6.12 `net/tls/` vulnerable transmit-function discovery from **`30% → 80% (2.67×)`** (`openai/gpt-oss-20b`) while cutting conversation-history resets by **`-62%`**. Also verified on Stanford SQuAD v1.1 across 3 model families (`+0` prompt tokens; beats Dense RAG on Substring Accuracy for 2 of 3 models, while Dense RAG leads on raw Token F1 across all 3 models — see [`docs/evals/squad_v11.md`](docs/evals/squad_v11.md)).
 
 ---
 
@@ -157,7 +158,7 @@ yoroxi-mokv/
 │   ├── format.py      # .mokv (YRNKV002 v2) binary reader/writer + int4/k8v4/int8/fp16 + RoPE shift
 │   ├── store.py       # Sharded disk store + sidecar metadata + write-time superseding
 │   ├── router.py      # Model-agnostic IDF + Hidden-State router (Hysteresis + MMR + Novelty)
-│   ├── chunker.py     # <|yoroxi_block|> boundary-aware chunker & write gate
+│   ├── chunker.py     # Block boundary-aware chunker & write gate
 │   ├── engine.py      # Unified Split-KV MoKV engines (Transformers + Mock)
 │   ├── repl.py        # Direct-model folded-evidence coding REPL (read/write/edit/ls/grep)
 │   ├── server.py      # Standalone OpenAI-compatible HTTP server
@@ -173,6 +174,7 @@ yoroxi-mokv/
 │   ├── benchmark_net_tls_agent.py # 3-way autonomous multi-file agent audit over Linux v6.12 net/tls/
 │   ├── benchmark_1m_tokens.py     # 1,000,000-token corpus recall benchmark on a 128K-context model
 │   ├── benchmark_reversal_curse.py# Bidirectional A->B vs B->A Reversal Curse benchmark (30 facts)
+│   ├── benchmark_squad_v11.py     # Third-party Stanford SQuAD v1.1 evaluation vs Dense Embedding RAG
 │   ├── demo_coding_recall.py      # Multi-turn coding recall & prompt-reduction demo
 │   └── verify_format_compat.py    # Binary `.mokv` round-trip verification across quant formats
 ├── benchmarks/
@@ -181,7 +183,8 @@ yoroxi-mokv/
 │   └── raw/                    # Reproducible raw JSON benchmark outputs
 ├── docs/
 │   ├── architecture.md          # Unified Split-KV MoKV architecture & routing parameters
-│   └── mokv_format.md           # `.mokv` binary format specification
+│   ├── mokv_format.md           # `.mokv` binary format specification
+│   └── evals/                   # Third-party public dataset evaluation reports (e.g., SQuAD v1.1)
 └── tests/
     └── test_mokv.py             # Unit + HTTP server E2E test suite
 ```
@@ -205,7 +208,7 @@ If you use or build upon MoKV, please cite:
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.4.0},
+  version      = {0.5.0},
   doi          = {10.5281/zenodo.25616974},
   url          = {https://doi.org/10.5281/zenodo.25616974}
 }
