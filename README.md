@@ -34,7 +34,7 @@ Traditional ways of giving LLMs new knowledge all carry structural trade-offs:
 **Unified Split-KV MoKV** stores knowledge as quantized, RoPE-aligned **`.mokv`** KV-cache experts on disk. During inference:
 1. **Prefill stays completely untouched** — prompt tokens and prefix-cache trees are never mutated.
 2. **Decode dynamically routes `.mokv` experts** — just like MoE routes FFN experts per token, MoKV routes only the relevant `top_k` `.mokv` experts (typically 1–2) into a small fixed KV reserve bank at decode time.
-3. **Architecture-agnostic & format-generic** — works across dense, MoE, and hybrid Transformer architectures (e.g., Qwen, Gemma, Llama) and supports `int4`, `int8`, and `fp16` `.mokv` storage. (Each `.mokv` binary is strictly bound to its originating model via `model_identify`; migrating across models uses lossless `mokv export` / `mokv import` from UTF-8 sidecars.)
+3. **Architecture-agnostic & format-generic** — works across dense, MoE, and hybrid Transformer architectures (e.g., Qwen, Gemma, Llama, GPT-OSS) and supports `int4`, `k8v4`, `int8`, and `fp16` `.mokv` storage. (Each `.mokv` binary is strictly bound to its originating model via `model_identify`; migrating across models uses lossless `mokv export` / `mokv import` from UTF-8 sidecars.)
 
 ---
 
@@ -48,13 +48,13 @@ All benchmarks are run exclusively on `yoroxi-mokv`'s built-in Python/PyTorch en
 - **Large-File Encoding & PCIe Gen 4 ×4 H2D Transfer (`Linux v6.12 net/tls/tls_sw.c`, 2,790 lines / 27,824 tokens)**: Encodes the entire file into `142` `int4` `.mokv` chunks in **`8.41 s`** (**`-99.64%`** query prompt tokens), with **`1.88 ms` p50** PCIe H2D KV transfer (`3.75 GB/s` effective).
 - **Autonomous Multi-File Agent Audit (`Linux v6.12 net/tls/`, 12 files / 7,359 lines, `openai/gpt-oss-20b` MXFP4 + `k8v4`, 10 seeds × 3-way = 30 sessions)**: Under a 2,048-token auto-compaction budget on a single 16 GB GPU, both `mokv_on_hybrid` and `mokv_on_folded` (zero raw code in context from `read`) boost vulnerable transmit-function discovery from **`3/10 (30%)` → `8/10 (80%, 2.67×)`**, with `mokv_on_folded` cutting auto-compactions by **`-62%`** (`3.40 -> 1.30`) and **0/30** garbled outputs.
 - **1,000,245-Token Corpus on a 128K-Context Model (`google/gemma-4-E2B-it`, single 16 GB GPU)**: Encodes `3,000` unique chunks (`7.6×` max context, `8.26 GB` on disk in `int4`) and achieves **`20/20 (100%)`** needle recall across all 10 depth deciles (`0%..100%`, EN + JA) with **`0/10` FP**, **`+0` prompt tokens**, and **`0.339 s`/query** (faster than same-retriever RAG at `0.352 s`; `full_context` impossible).
-- **Zero Reversal Curse (`A -> B` & `B -> A`, 30 bilingual facts)**: Stores forward-only sentences once and achieves **`30/30 (100%)` Forward** and **`30/30 (100%)` Reverse** with zero fine-tuning or `"B is A"` augmentation.
+- **Zero Reversal Curse (`google/gemma-4-E2B-it`, `A -> B` & `B -> A`, 30 bilingual facts)**: Stores forward-only sentences once and achieves **`30/30 (100%)` Forward** and **`30/30 (100%)` Reverse** with zero fine-tuning or `"B is A"` augmentation.
 
 ---
 
 ## Key Features
 
-- **Compact binary `.mokv` (`YRNKV002` v2) format**: Deterministic sharded on-disk KV store supporting `int4` (group-32), `int8` (per-row), and `fp16` quantization with 32-byte `model_identify` binding.
+- **Compact binary `.mokv` (`YRNKV002` v2) format**: Deterministic sharded on-disk KV store supporting `int4` (group-32), `k8v4` (`K=int8, V=int4`), `int8` (per-row), and `fp16` quantization with 32-byte `model_identify` binding.
 - **Empirically tuned MoKV Router**:
   - Dynamic z-score gating (`z0`) + raw-score and median-margin floors
   - **Saturating Residual-Novelty Gate** (`novelty_tau = 0.35`) to prevent self-echo
