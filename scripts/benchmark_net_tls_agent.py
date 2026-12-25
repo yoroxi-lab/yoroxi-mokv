@@ -324,9 +324,10 @@ def run_agent_session(
                     if mode == "mokv_on_folded":
                         # STRICT RULE: NEVER put raw source code into context!
                         tool_out = (
-                            f"[FOLDED INTO .mokv MEMORY] file={rel} lines={s_ln}-{e_ln} "
-                            f"chunks={stored_n}. Raw source code is NOT placed in context; "
-                            f"rely on your .mokv external memory to recall symbols and logic."
+                            f"[READ SUCCEEDED — LOADED INTO YOUR .mokv MEMORY] file={rel} "
+                            f"lines={s_ln}-{e_ln} chunks={stored_n}. You ALREADY have the full code "
+                            f"of {rel} L{s_ln}-L{e_ln} in your external KV memory (do NOT re-read the "
+                            f"same lines; reason directly from memory or read/grep other sections)."
                         )
                     else:
                         # HYBRID: put raw source into context AND also keep .mokv backup

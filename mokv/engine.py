@@ -662,12 +662,27 @@ class TransformersMoKVEngine(BaseMoKVEngine):
         layer_maps = [{l.layer_id: l for l in snap.kv_layers} for snap, _ in mem_slices]
         for lid, (pk, pv) in enumerate(prefix_kv):
             inv_f = self._layer_inv_freqs.get(lid, self._inv_freq)
-            cache.update(pk.clone(), pv.clone(), lid)
             if lid not in self._kv_layer_set:
+                # Non-MoKV sliding-window layer: shift prefix_kv Keys by +total_mem so
+                # they stay immediately adjacent to the query at (prefix_len + total_mem)
+                # inside the sliding window (preserving exact relative RoPE distances).
+                if total_mem > 0 and pk.shape[2] > 0:
+                    pk_shifted = shift_rope_keys(
+                        pk[0].float().cpu().numpy(), total_mem, inv_f
+                    )
+                    pk_use = (
+                        torch.from_numpy(pk_shifted)
+                        .unsqueeze(0)
+                        .to(device=pk.device, dtype=pk.dtype)
+                    )
+                else:
+                    pk_use = pk.clone()
+                cache.update(pk_use, pv.clone(), lid)
                 if hasattr(cache, "layers") and lid < len(cache.layers):
                     if hasattr(cache.layers[lid], "cumulative_length"):
                         cache.layers[lid].cumulative_length = prefix_len + total_mem
                 continue
+            cache.update(pk.clone(), pv.clone(), lid)
             if hasattr(cache, "layers") and lid < len(cache.layers):
                 if hasattr(cache.layers[lid], "cumulative_length"):
                     cache.layers[lid].cumulative_length = prefix_len
@@ -797,13 +812,15 @@ class TransformersMoKVEngine(BaseMoKVEngine):
                 active_cache, mem_len = self._build_turn_cache(prefix_kv, active_ids, L1)
                 tail_ids = suffix_ids + generated
                 T = len(tail_ids)
+                pos_tail = torch.arange(
+                    L1 + mem_len, L1 + mem_len + T, dtype=torch.long, device=self._device
+                )
                 with torch.no_grad():
                     out = self.model(
                         input_ids=torch.tensor([tail_ids], dtype=torch.long, device=self._device),
                         past_key_values=active_cache,
-                        cache_position=torch.arange(
-                            L1 + mem_len, L1 + mem_len + T, dtype=torch.long, device=self._device
-                        ),
+                        position_ids=pos_tail.unsqueeze(0),
+                        cache_position=pos_tail,
                         use_cache=True,
                     )
                 active_cache = out.past_key_values
@@ -822,11 +839,13 @@ class TransformersMoKVEngine(BaseMoKVEngine):
 
             if step + 1 < max_tokens:
                 cur_pos = L1 + mem_len + L2 + len(generated) - 1
+                pos_cur = torch.tensor([cur_pos], dtype=torch.long, device=self._device)
                 with torch.no_grad():
                     out = self.model(
                         input_ids=torch.tensor([[tok]], dtype=torch.long, device=self._device),
                         past_key_values=active_cache,
-                        cache_position=torch.tensor([cur_pos], dtype=torch.long, device=self._device),
+                        position_ids=pos_cur.unsqueeze(0),
+                        cache_position=pos_cur,
                         use_cache=True,
                     )
                 active_cache = out.past_key_values
