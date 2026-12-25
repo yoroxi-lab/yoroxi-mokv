@@ -34,11 +34,11 @@
 
 ### 向かないケース（トレードオフと制約）
 
-- **1 回きり（使い捨て）の文書**: 初回 `.mokv` 変換に時間とディスク容量がかかります（2B・1M tok で `425 s`・`8.26 GB`）。1 回しか質問しない文書なら通常 Prefill や RAG が有利です。
+- **1 回きり（使い捨て）の文書**: 初回 `.mokv` 変換に時間とディスク容量（生テキストより大）がかかります。1 回しか質問しない文書なら通常 Prefill や RAG が有利です。
 - **全文横断の密な要約**: 固定 KV 上限枠内に `top_k` 個のみをマウントする仕組みのため、1M 全文の同時要約ではなく標的想起向けです。
-- **言い換え質問・マルチホップ検索（字面ルーター単体時）**: SQuAD v1.1 の Token F1 は 3 モデルとも Dense RAG 優位（500 問 C++ 評価でも Substring 正答率 `-6.2%`）。強い Dense／ハイブリッド検索器と組み合わせることで改善可能です。
+- **言い換え質問・マルチホップ検索（字面ルーター単体時）**: SQuAD v1.1 の Token F1 は 3 モデルとも Dense RAG 優位（500 問 C++ 評価でも Substring 正答率 `-6.2 pt`）。強い Dense／ハイブリッド検索器と組み合わせることで改善可能です。
 - **プロンプトに余裕で収まる短い仕様書**: コンパクション 0 で収まる短い文書は、そのままプロンプトに入れた方が KV 上限による欠落がなくシンプルです。
-- **モデル固有バイナリ＆Python 実装の切替コスト**: `.mokv` はモデル固有（移行時は `mokv export`/`import` で UTF-8 サイドカーから再変換）で、Python 参照実装での頻繁な途中切替は RAG より遅くなる場合があります（高速なネイティブ C++ 実行は [`yoroxi-mokv-llama-example`](https://github.com/yoroxi-lab/yoroxi-mokv-llama-example) を参照）。
+- **モデル固有バイナリ＆Python 実装の切替コスト**: `.mokv` はモデル固有（移行時は `mokv export`/`import` で UTF-8 サイドカーから再変換）で、Python 参照実装での頻繁な途中切替は RAG 比 `1.15×〜1.52×` 遅くなる場合があります（高速なネイティブ C++ 実行は [`yoroxi-mokv-llama-example`](https://github.com/yoroxi-lab/yoroxi-mokv-llama-example) を参照）。
 
 **使い分けの目安**：**繰り返し参照する** 外部知識・大規模コードベース・長時間エージェントなど、「プロンプト肥大ゼロ・Prefix Cache 維持・`rm` による即時忘却」が効く場面で真価を発揮します。
 
@@ -83,18 +83,18 @@ mokv repl --model Qwen/Qwen3.5-0.8B --quant int4 --workspace ./my_project
 
 ---
 
-## ベンチマーク要約（単一アイドル RTX 5060 Ti 16 GB）
+## ベンチマーク要約（非 MoKV ベースライン比）
 
-すべて `yoroxi-mokv` 組み込みの Python/PyTorch エンジン（`TransformersMoKVEngine`）による実測です。詳細な計測表・再現コマンド・生 JSON は [`benchmarks/RESULTS.ja.md`](benchmarks/RESULTS.ja.md) を参照してください。
-
-| ベンチマーク | 使用モデル | 主な実測結果（追加プロンプト `+0` トークン） |
+| ベンチマーク | 使用モデル | MoKV 実測（`+0` Prompt トークン）vs. 非 MoKV ベースライン |
 |---|---|---|
-| **100 問 4 条件 × 10 シード**（計 1,000 問） | `google/gemma-4-E2B-it` (`int4`) | **`99.00 ± 0.00 / 100`**（知識 `750/750`、FP `0/150`）、同一検索 RAG より高速（`18.09 s` vs `20.13 s`） |
-| **128K モデルで 1,000,245 トークン想起** | `google/gemma-4-E2B-it` (`int4`) | 全 10 深度で **`20/20 (100%)`**・FP `0/10`・`0.339 s`/問（ディスク `8.26 GB`・初回変換 `425 s`） |
-| **Reversal Curse 回避（`A→B` / `B→A`）** | `google/gemma-4-E2B-it` (`int4`) | 学習ゼロで **順方向 `30/30 (100%)`**・**逆方向 `30/30 (100%)`** |
-| **Linux v6.12 `net/tls/` 自律監査**（30 回） | `openai/gpt-oss-20b` (`k8v4`) | 脆弱性送信関数特定率 **`30% → 80%（2.67 倍）`**、折り畳み時コンパクション `-62%`（崩壊 `0/30`） |
-| **Stanford SQuAD v1.1**（200 問 × 3 系統、[`docs/evals/squad_v11.ja.md`](docs/evals/squad_v11.ja.md)） | `Gemma-4-E2B` / `Qwen3-0.6B` / `gpt-oss-20b` | Substring 正答率は 2/3 モデルで Dense RAG 超え（`42.0%` vs `35.0%`、`74.5%` vs `71.5%`）；Token F1 は全 3 モデルで Dense RAG 優位 |
-| **量子化 & 大規模ファイル H2D 転送** | `int4` / `int8` / `fp16` | `int4` 無劣化（`95/100`、`2.60×` 圧縮）、PCIe Gen 4 ×4 H2D 転送 p50 `1.88 ms` |
+| **100 問 4 条件 × 10 シード**（計 1,000 問） | `google/gemma-4-E2B-it` (`int4`) | **`99.00 ± 0.00 / 100`**（FP `0/150`）、同一検索 RAG 比 **`1.11×` 高速**・全文プロンプト比 **`3.04×` 高速** |
+| **128K モデルで 1,000,245 トークン想起** | `google/gemma-4-E2B-it` (`int4`) | 全 10 深度 **`20/20 (100%)`**（FP `0/10`）、同一検索 RAG 比 **`1.04×` 高速**（全文プロンプトは OOM/不可） |
+| **Reversal Curse 回避（`A→B` / `B→A`）** | `google/gemma-4-E2B-it` (`int4`) | 学習ゼロで **順方向 `30/30`・逆方向 `30/30`（100%）**（記憶なし `0/30`） |
+| **Linux v6.12 `net/tls/` 自律監査**（30 回） | `openai/gpt-oss-20b` (`k8v4`) | 脆弱性関数特定率 **`2.67×`（`30% → 80%`）**、コンパクション **`-62%`**（Python 参照実装で総時間 `1.52×`） |
+| **Stanford SQuAD v1.1**（200 問 × 3 系統、[`docs/evals/squad_v11.ja.md`](docs/evals/squad_v11.ja.md)） | `Gemma-4-E2B` / `Qwen3-0.6B` / `gpt-oss-20b` | Substring 正答率は 2/3 モデルで Dense RAG 超え（`+7.0 pt`, `+3.0 pt`；速度は E2B `1.25×`・0.6B/20B `0.66×〜0.87×`）；Token F1 は Dense RAG 優位 |
+| **量子化 & 大規模ファイル折り畳み** | `int4` / `int8` / `fp16` | `int4` 無劣化（`fp16` 比 **`2.60×` 圧縮**・精度一致 `95/100`）、`tls_sw.c` 質問プロンプト **`-99.64%`** |
+
+*\*計測環境：単一アイドル RTX 5060 Ti 16 GB（`PCIe Gen 4 ×4`、`TransformersMoKVEngine`）。絶対秒数・`tok/s`・ディスク容量・生 JSON は [`benchmarks/RESULTS.ja.md`](benchmarks/RESULTS.ja.md) を参照してください。*
 
 ---
 
