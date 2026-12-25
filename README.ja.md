@@ -25,7 +25,7 @@
 
 ## ベンチマークハイライト
 
-使用モデル・テスト条件・再現コマンド・生 JSON 出力の詳細は [benchmarks/RESULTS.md](benchmarks/RESULTS.md) を参照してください。
+使用ハードウェア（GPU / VRAM / CPU / DRAM）・使用モデル・テスト条件・再現コマンド・生 JSON 出力の詳細は [benchmarks/RESULTS.ja.md](benchmarks/RESULTS.ja.md)（[English](benchmarks/RESULTS.md)）を参照してください。
 
 - **100 問 4 条件比較 & 10 シード再現性（`google/gemma-4-E2B-it`, 計 1,000 クエリ, `T=0.2`）**: `mokv_int4`（`top_k=1`）が **`99.00 ± 0.00 / 100`**（知識想起 **`750/750 = 100%`**、無関係誤発火 **`0/150 = 0%`**、旧版漏洩 `0`、即時忘却 `100%`）を **プロンプト +0 トークン** で達成し、同一リトリーバー通常 RAG（`20.13s`）および全文プロンプト（`55.02s`）より高速（`18.09s`）。
 - **`int4` 量子化劣化ゼロ**: `int4`（`14.94 MB`）・`int8`（`22.33 MB`）・`fp16`（`38.88 MB`）で精度完全一致（**`95/100`**、`2.60×` 圧縮）。
@@ -105,7 +105,7 @@ pytest
 
 ## ドキュメント
 
-- [ベンチマーク結果・生データ (benchmarks/RESULTS.md)](benchmarks/RESULTS.md)
+- [ベンチマーク結果・ハードウェア環境・生データ (日本語: benchmarks/RESULTS.ja.md)](benchmarks/RESULTS.ja.md) / [English (benchmarks/RESULTS.md)](benchmarks/RESULTS.md)
 - [変更履歴 (CHANGELOG.md)](CHANGELOG.md)
 - [アーキテクチャとルーティング設計 (docs/architecture.md)](docs/architecture.md)
 - [`.mokv` バイナリフォーマット仕様 (docs/mokv_format.md)](docs/mokv_format.md)

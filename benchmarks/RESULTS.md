@@ -1,6 +1,19 @@
 # MoKV Benchmark Results & Reproducibility Report
 
-This document summarizes all pure-MoKV empirical benchmarks, specifying the **exact models, test methodology, reproduction commands, measured outputs, raw JSON logs (`benchmarks/raw/`), and rendered screenshots (`benchmarks/assets/`)**.
+[日本語版レポートはこちら (RESULTS.ja.md)](RESULTS.ja.md)
+
+This document summarizes all pure-MoKV empirical benchmarks, specifying the **exact hardware (GPU / VRAM / CPU / DRAM), models, test methodology, reproduction commands, measured outputs, raw JSON logs (`benchmarks/raw/`), and rendered screenshots (`benchmarks/assets/`)**.
+
+---
+
+## Test Hardware Environments
+
+All benchmarks were executed on consumer/workstation-class local hardware (no datacenter GPU clusters):
+
+| Environment | GPU & VRAM | CPU | System DRAM | Benchmarks Run |
+|---|---|---|---|---|
+| **Host A (CUDA)** | NVIDIA GeForce RTX 5060 Ti (**16 GB VRAM**, single GPU per run) | Intel Core i9-12900 (12th Gen) | 128 GB (123 GiB usable) | `google/gemma-4-E2B-it` (100-Q 4-way, 10-seed 1,000-Q, quant ablation, `mokv repl`, Vision QA); `Qwen4-35B-A3B` (Linux v6.12 kTLS 10-trial audit, Voxel Pagoda 3-seed); `N=10,000` CPU router benchmark |
+| **Host B (Level Zero)** | Intel Arc Pro B70 (**32 GB VRAM**) | Intel Core i3-12100 (12th Gen) | 64 GB (61 GiB usable) | `Gemma-4-26B-A4B-it` (`Q4_G32`) live server prefill TTFT & decode latency breakdown |
 
 ---
 

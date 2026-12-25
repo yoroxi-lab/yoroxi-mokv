@@ -141,7 +141,8 @@ yoroxi-mokv/
 │   ├── demo_coding_recall.py     # Multi-turn coding recall & prompt-reduction demo
 │   └── verify_format_compat.py   # Binary `.mokv` round-trip verification across quant formats
 ├── benchmarks/
-│   ├── RESULTS.md              # Full benchmark report (models, methodology, tables, raw JSON)
+│   ├── RESULTS.md              # Full benchmark report (English: hardware, models, tables, raw JSON)
+│   ├── RESULTS.ja.md           # Full benchmark report (Japanese)
 │   ├── assets/                 # Rendered visual benchmark screenshots
 │   └── raw/                    # Reproducible raw JSON benchmark outputs
 ├── docs/
@@ -153,7 +154,7 @@ yoroxi-mokv/
 
 ## Documentation
 
-- [Benchmark Results & Raw Data (benchmarks/RESULTS.md)](benchmarks/RESULTS.md)
+- [Benchmark Results & Raw Data (English: benchmarks/RESULTS.md)](benchmarks/RESULTS.md) / [日本語 (benchmarks/RESULTS.ja.md)](benchmarks/RESULTS.ja.md)
 - [Changelog / Revision History](CHANGELOG.md)
 - [Architecture & Routing Guide](docs/architecture.md)
 - [`.mokv` Binary Format Specification](docs/mokv_format.md)
