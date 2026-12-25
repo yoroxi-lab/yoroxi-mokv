@@ -1,32 +1,44 @@
 # MoKV ベンチマーク結果 & 再現性レポート
 
-[English Report (RESULTS.md)](RESULTS.md)
+[English Report (RESULTS.md)](RESULTS.md) | [README (日本語)](../README.ja.md) | [論文ドラフト (日本語)](../paper/mokv_paper.ja.md)
 
-本ドキュメントでは、純粋な MoKV に関する全ベンチマークについて、**使用ハードウェア（GPU / VRAM / CPU / DRAM）・使用モデル・検証手法・再現コマンド・実測結果・生 JSON ログ（`benchmarks/raw/`）・レンダリング画像（`benchmarks/assets/`）** をまとめて公開します。
+## MoKV とは？（30 秒でわかる概要）
 
----
+**MoKV (Mixture of KV)** は、**プロンプトを長くせず、Prefix Cache を壊さず、ファインチューニングも不要**で LLM に外部知識を与える仕組みです。
 
-## テスト環境（ハードウェアスペック）
+1. 知識（事実・ドキュメント・ソースコード）を、あらかじめ軽量な量子化 KV キャッシュファイル（**`.mokv` エキスパート**）としてディスクに保存しておきます。
+2. 推論時、**Prefill（プロンプト処理）は一切変更しません**（追加プロンプトトークン `+0`）。
+3. **Decode（トークン生成）の最中**に、軽量ルーターが関連性の高い `top_k` 個（通常 1〜2 個）の `.mokv` だけを動的に選び、Attention 計算へ直接接続します。`.mokv` ファイルを消せば、その知識は即座に完全忘却されます。
 
-すべての検証はデータセンター級 GPU ではなく、ローカルのコンシューマ／ワークステーション環境で実施しました：
-
-| 環境 | GPU / VRAM | CPU | メモリ（DRAM） | 実施したベンチマーク |
-|---|---|---|---|---|
-| **Host A（CUDA）** | NVIDIA GeForce RTX 5060 Ti（**VRAM 16 GB**、各計測は単一 GPU で実行） | Intel Core i9-12900（第 12 世代） | 128 GB（実効 123 GiB） | `google/gemma-4-E2B-it`（100 問 4 条件比較・10 シード 1,000 クエリ・量子化アブレーション・`mokv repl`・Vision QA）、`Qwen4-35B-A3B`（Linux v6.12 kTLS 10 回監査・Voxel Pagoda 3 シード）、`N=10,000` CPU ルーター計測 |
-| **Host B（Level Zero）** | Intel Arc Pro B70（**VRAM 32 GB**） | Intel Core i3-12100（第 12 世代） | 64 GB（実効 61 GiB） | `Gemma-4-26B-A4B-it`（`Q4_G32`）実機サーバ Prefill TTFT・Decode レイテンシ内訳 |
+本レポートのすべての計測は、外部推論サーバを一切使わず、**`yoroxi-mokv` 組み込みの Python/PyTorch エンジン（`TransformersMoKVEngine`）** および **他プロセスゼロの完全アイドル状態のコンシューマ GPU** で実施しています。誰でもこのリポジトリ単体で全数値を再現できます。
 
 ---
 
-## 1. 100 問独立 4 条件直接比較 & 10 シード再現性（計 1,000 クエリ）
+## テスト環境（ハードウェア・PCIe 仕様）
 
-- **環境 / モデル**: Host A（RTX 5060 Ti 16 GB）/ `google/gemma-4-E2B-it`（`bfloat16` 重み、`int4` `.mokv` KV エキスパート）
-- **テスト構成**: 活性 75 エキスパートを `.mokv` に格納し、5 つの評価軸（計 100 問）で検証：
-  - 単一事実想起 40 問（日英：科学・歴史・バッテリー技術・日本語宇宙探査）
-  - 類似混同ペア 20 問（`SentinelNode-10-Alpha` vs `SentinelNode-10-Beta` 等）
-  - 版上書き（`v1 → v2`）15 問（新版 `v2` の正確な想起と旧版 `v1` の漏洩ゼロを検証）
-  - 即時忘却（`forget()` 後）10 問（削除した秘密値が一切出ないことを検証）
-  - 無関係一般質問 15 問（英語 10 + 日本語 5、誤発火 FP 率を計測）
-- **公平性**: `rag_top2` と `mokv_int4` は**完全に同一のリトリーバー**（`MoKVRouter`, `content_token_filter=True`）を共有し、プロンプトテキスト注入 vs Decode 時 KV 注入の差だけを純粋比較。
+| 項目 | 実測環境 |
+|---|---|
+| **GPU / VRAM** | NVIDIA GeForce RTX 5060 Ti（**VRAM 16 GB**、他プロセス 0 の完全アイドル GPU） |
+| **PCIe バス速度** | **PCIe Gen 4 ×4**（理論片方向 ~7.8 GB/s。`.mokv` の Host→GPU 転送帯域に直結） |
+| **CPU** | Intel Core i9-12900（第 12 世代） |
+| **システム DRAM** | 128 GB（実効 123 GiB） |
+| **推論エンジン** | `yoroxi-mokv` 組み込み `TransformersMoKVEngine`（PyTorch + HuggingFace Transformers、外部サーバ不使用） |
+| **使用モデル** | `google/gemma-4-E2B-it`（`bfloat16` 重み） |
+
+---
+
+## 1. 100 問 4 条件直接比較 & 10 シード再現性（計 1,000 クエリ）
+
+### テスト構成
+活性 75 件の知識を `.mokv`（`int4`）に格納し、**5 つの評価軸（計 100 問）** で検証しました：
+- **単一事実想起（40 問）**: 日英の独立事実（深海探査機・歴史資料・バッテリー技術・日本語宇宙探査）
+- **類似混同ペア（20 問）**: 1 語だけ異なる紛らわしいペア（例: `SentinelNode-10-Alpha` vs `SentinelNode-10-Beta`）
+- **版上書き（15 問）**: `v1` を記憶させた後に `v2` で上書き（新版 `v2` の正確な想起と旧版 `v1` 漏洩ゼロを検証）
+- **即時忘却（10 問）**: 記憶後に `forget()` で削除した秘密値（漏洩ゼロ＝`no_memory` 基準と一致することを検証）
+- **無関係一般質問（15 問）**: `.mokv` とは無関係な一般知識（英語 10 + 日本語 5）。**無関係 FP（誤発火率）** を計測
+
+**公平性の担保**: 従来型 RAG（`rag_top2`）と `mokv_int4` は**完全に同一のリトリーバー**（`MoKVRouter`, `content_token_filter=True`：ルーティング時に高頻度の機能語・ストップワードを除外するフィルタ）を共有し、「テキストをプロンプトへ注入する vs Decode 時に KV を注入する」差だけを純粋比較しています。
+
 - **再現コマンド**:
   ```bash
   python scripts/benchmark_100q_4way.py --model google/gemma-4-E2B-it --top-k 1
@@ -37,11 +49,16 @@
 
 | 条件 | 全体 (100) | 知識想起 (75) | 単一 (40) | 類似 (20) | 上書き (15) | 忘却 (10) | 無関係 (15) | 無関係 FP | 平均 Prompt tok | 100 問 総壁時計 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `no_memory` | 24/100 | 0/75 (0.0%) | 0/40 | 0/20 | 0/15 | 10/10 | 14/15 | 0/15 | 27.5 | 46.38 s |
+| `no_memory`（記憶なし） | 24/100 | 0/75 (0.0%) | 0/40 | 0/20 | 0/15 | 10/10 | 14/15 | 0/15 | 27.5 | 46.38 s |
 | `rag_top2`（同一リトリーバー） | **99/100** | **75/75 (100%)** | 40/40 | 20/20 | 15/15 | 10/10 | 14/15 | 0/15 | 68.3 (+148%) | 20.13 s |
 | **`mokv_int4`（`top_k=1`）** | **99/100** | **75/75 (100%)** | **40/40** | **20/20** | **15/15** | **10/10** | **14/15** | **0/15** | **27.5 (+0%)** | **18.09 s（最速）** |
 | `mokv_int4`（`top_k=2`, `sr=0.65`） | 95/100 | 71/75 (94.7%) | 36/40 | 20/20 | 15/15 | 10/10 | 14/15 | 0/15 | 27.5 (+0%) | 18.19 s |
-| `full_context`（上限基準） | 97/100 | 74/75 (98.7%) | 40/40 | 19/20 | 15/15 | 10/10 | 13/15 | 0/15 | 2,364.5 (+8,500%) | 55.02 s |
+| `full_context`（全 75 件をプロンプト投入） | 97/100 | 74/75 (98.7%) | 40/40 | 19/20 | 15/15 | 10/10 | 13/15 | 0/15 | 2,364.5 (+8,500%) | 55.02 s |
+
+**表の読み方（補足）**:
+- **なぜ `mokv_int4`（18.09 秒）が `no_memory`（46.38 秒）より 2.5 倍速いのか？** `no_memory` は 75 件の未知の事実に対して答えられず、「情報がありません／推測すると〜」と上限（`max_tokens=32`）まで長い文章を生成し続けるためです。一方 `mokv_int4` は即座に短く正答して EOS で終了するため、総時間が大幅に短くなります。
+- **なぜ全体が 99/100（無関係 14/15）なのか？** 落とした 1 問は 2B ベースモデル自体の一般知識誤答（`no_memory` や `rag_top2` でも同じ 1 問を誤答）であり、MoKV 起因の失敗ではありません（無関係 FP は **0/15**、知識想起は **75/75 = 100%**）。
+- **`sr=0.65` とは？なぜ `top_k=2` が 95/100 に下がるのか？** `sr`（`secondary_ratio`）は 1 位のエキスパートに加えて 2 位を同時採用するための最小スコア比です。単一事実質問に 2 個目を混ぜると Attention がわずかに希釈されるため、単一事実検索では `top_k=1`、複数チャンク結合（マルチホップ）では `top_k=2` が適しています。
 
 ### 1.2 10 シード再現性（`temperature = 0.2`, 10 シード＝各条件 1,000 クエリ）
 
@@ -54,7 +71,11 @@
 
 ## 2. KV 量子化アブレーション（`fp16` vs `int8` vs `int4`）
 
-- **環境 / モデル**: Host A（RTX 5060 Ti 16 GB）/ `google/gemma-4-E2B-it`（`top_k=2`, `secondary_ratio=0.65`、同一 100 問）
+同一の 100 問ベンチマーク（`top_k=2`, `secondary_ratio=0.65`）で、3 種類の `.mokv` 保存フォーマットを比較しました：
+- `INT4_G32`: 4-bit 対称量子化（グループサイズ 32）
+- `INT8_PER_ROW`: 8-bit 行単位量子化
+- `FP16`: 16-bit 浮動小数点（無圧縮ベースライン）
+
 - **再現コマンド**:
   ```bash
   python scripts/benchmark_100q_4way.py --model google/gemma-4-E2B-it --top-k 2 --secondary-ratio 0.65 --quant-ablation
@@ -67,17 +88,22 @@
 | `int8`（`INT8_PER_ROW`） | 95/100 | 71/75 (94.7%) | 0/15 | 22.33 MB | 1.74× 削減 | 18.25 s |
 | `fp16`（`FP16`） | 95/100 | 71/75 (94.7%) | 0/15 | 38.88 MB | 1.00× | 18.28 s |
 
+**結論**: `int4` は `fp16` と**精度完全一致（95/100）** のまま、ディスク容量を **2.60 倍削減**します。
+
 ---
 
-## 3. 大規模ルータースケーリング（`N = 12 .. 10,000`）& Content-Token フィルタ
+## 3. 大規模ルータースケーリング（`N = 8 .. 10,000`）& Content-Token フィルタ
 
-- **環境**: Host A（Intel Core i9-12900 / 128 GB DRAM、純 Python ルーター CPU 計測）
+記憶バンク件数 `N` を 8 から 10,000 まで増やした際の、純 Python CPU ルーターの遅延と誤発火率を計測しました。
+- **`content_token_filter`**: ルーティング時に高頻度の機能語・ストップワード（「です」「する」「the」「is」等）を除外し、無関係な自然文での誤発火を防ぐフィルタ。
+- **`旧版 v1 同時発火`（Stale v1 Co-Act）**: 知識を `v1 → v2` に更新した際、古い `v1` が誤って `v2` と同時に活性化してしまう割合（`0%` が理想）。
+
 - **再現コマンド**:
   ```bash
   python scripts/benchmark_scale_n10000.py
   ```
 
-| バンク | `content_token_filter` | Recall@1 | 旧版 `v1` 同時発火 | 無関係 FP | 遅延 p50 | 遅延 p95 |
+| バンク規模・種別 | `content_token_filter` | Recall@1 | 旧版 `v1` 同時発火 | 無関係 FP | 遅延 p50 | 遅延 p95 |
 |---|---|---:|---:|---:|---:|---:|
 | `N = 8`（日英自然文） | `False` | 8/8 (100%) | — | 4/10 (40%) | — | — |
 | `N = 8`（日英自然文） | **`True`** | **8/8 (100%)** | — | **0/10 (0%)** | — | — |
@@ -88,45 +114,25 @@
 
 ---
 
-## 4. 実在 OSS カーネル脆弱性監査 — Linux v6.12 `net/tls/tls_sw.c`（各 10 回試行）
+## 4. 大規模ファイル記憶化 & PCIe Gen 4 ×4 H2D 転送レイテンシ（Linux v6.12 `net/tls/tls_sw.c`）
 
-- **環境 / モデル**: Host A（RTX 5060 Ti 16 GB）/ `Qwen4-35B-A3B`（`Q4`, `temperature = 0.2`, `seeds = 1..10`）
-- **検証手順**: 修正前 Linux v6.12 の `net/tls/tls_sw.c`（2,790 行・約 22,000 トークン）を 25 行単位の `.mokv` チャンクに分割記憶。**CVE 番号やソース本文を一切入れず**、`splice()` / `msg_plaintext` / `sg.curr` ラップアラウンド脆弱性（CVE-2026-145930 "Dirty Wrap"）の症状説明のみ（**129 トークン＝-99.4% 削減**）で質問。
-- **生データ**: [benchmark_ktls_10trials.json](raw/benchmark_ktls_10trials.json)
+Linux カーネル v6.12 の実ファイル `net/tls/tls_sw.c`（2,790 行・27,824 トークン）全体を対象に、`.mokv` 一括記憶化コストと **PCIe Gen 4 ×4 経由の Host→GPU (H2D) KV 転送レイテンシ**を完全アイドル GPU 上で計測しました。
 
-| 条件 | 試行回数 | `tls_sw_sendmsg_locked` | `sk_msg_memcopy_from_iter` | 両方特定 |
-|---|---:|---:|---:|---:|
-| `mokv_off` | 10 | 4/10 (40%) | 0/10 (0%) | **0/10 (0%)** |
-| **`mokv_on`（25 行チャンク）** | **10** | **8/10 (80%)** | **4/10 (40%)** | **4/10 (40%)** |
+- **再現コマンド**:
+  ```bash
+  python scripts/benchmark_ktls_10trials.py --model google/gemma-4-E2B-it --trials 10
+  ```
+- **生データ**: [benchmark_ktls_pcie_gemma4e2b.json](raw/benchmark_ktls_pcie_gemma4e2b.json)
 
-*（`Gemma-4-E2B-it` ルーター／66 チャンクでは、該当 3 チャンク `tls_sw_sendmsg_splice#19`, `tls_sw_sendmsg_locked#21`, `tls_sw_sendmsg_locked#22` をピンポイント選択。）*
-
----
-
-## 5. ビジュアル実証 — Voxel Pagoda（自律視覚自己修正 & 3 シード比較）
-
-### 5.1 ヒントゼロ自律視覚自己修正（`Browser → Vision → 自律修正 → .mokv`）
-
-- **環境 / モデル**: Host A（RTX 5060 Ti 16 GB）/ `Qwen4-35B-A3B`（生成・デバッグ）＋ `google/gemma-4-E2B-it` ネイティブ Vision（視覚 QA）＋ ヘッドレス Chrome
-- **流れ**:
-  1. 初回生成の Three.js `InstancedMesh` 五重塔が `vertexColors: true` の誤指定により灰色シルエットで描画。
-  2. ヘッドレス Chrome で撮影 → `Gemma-4-E2B-it` Vision が人間のヒントゼロで **`Verdict: FAIL`**（単色の暗い灰色シルエット）と診断。
-  3. Vision 報告とコード断片のみを渡された `Qwen4-35B-A3B` が `vertexColors: true` を自律特定・削除 → 再撮影（PNG 容量 **218 KB → 695 KB＝3.2×**）→ Vision が **`Verdict: PASS`**（赤・金の五重塔、ピンクの桜、緑の庭園を確認）と判定。
-
-| 自律修正前（Vision: `FAIL` — 灰色シルエット） | 自律修正後（Vision: `PASS` — 極彩色 3D 描画） |
+| 指標 | 実測値（`google/gemma-4-E2B-it`, `INT4_G32`, PCIe Gen 4 ×4） |
 |---|---|
-| ![Before self-correction](assets/visual_self_correction_before.png) | ![After self-correction](assets/visual_self_correction_after.png) |
+| 対象ソースファイル | `2,790 行`（`27,824 トークン`、Linux v6.12 `net/tls/tls_sw.c`） |
+| チャンク分割 & `.mokv` 容量 | 関数スコープ 25 行単位 `142` チャンク → 合計 `253.31 MB` |
+| 全ファイル `.mokv` 生成時間 | **`8.41 秒`**（初回 1 回のみ） |
+| クエリ時プロンプト削減率 | **`-99.64%`**（全文 `27,824` tok に対し質問 `100` tok のみ） |
+| `.mokv` 読込＋CPU 逆量子化（p50） | **`4.49 ms`** / チャンク（`383` tok、ファイル `3.16 MB`） |
+| **PCIe Gen 4 ×4 H2D 転送（p50 / p95）** | **`1.88 ms` / `1.92 ms`**（BF16 KV `7.06 MB` → **実効 `3.75 GB/s`**） |
+| 平均クエリ応答時間（10 試行, `max_tokens=512`） | `mokv_off`: `10.40 秒` vs `mokv_on`: `11.89 秒`（動的 4〜9 チャンク切替込みで `+1.49 秒`） |
 
-### 5.2 Voxel Pagoda 3 シード比較（`mokv_off` vs `mokv_on`, `temperature = 0.2`, `seeds ∈ {42, 123, 2026}`）
-
-- **環境 / モデル**: Host A（RTX 5060 Ti 16 GB）/ `Qwen4-35B-A3B`（`max_tokens = 14000`、完全同一プロンプト・追加トークン 0）
-- **生データ**: [benchmark_pagoda_3seed.json](raw/benchmark_pagoda_3seed.json)
-- **結果**: `mokv_off` の Chrome 正常描画率は **1/3 (33%)**（`seed=42` タイムアウト、`seed=2026` 暗転）だったのに対し、`mokv_on` は **3/3 (100%)** すべてリッチな 3D 描画に成功：
-
-| `mokv_off`（`seed=123`、3 回中唯一の正常描画） | `mokv_on`（`seed=42`） |
-|---|---|
-| ![mokv_off seed 123](assets/pagoda_3seed_off_s123.png) | ![mokv_on seed 42](assets/pagoda_3seed_on_s42.png) |
-
-| `mokv_on`（`seed=123`） | `mokv_on`（`seed=2026`） |
-|---|---|
-| ![mokv_on seed 123](assets/pagoda_3seed_on_s123.png) | ![mokv_on seed 2026](assets/pagoda_3seed_on_s2026.png) |
+### モデル規模の限界に関する正直な注記
+同一の 10 回試行において、ソース本文も CVE 番号も与えないブラインド脆弱性特定質問（`mokv_off` vs `mokv_on`）を `google/gemma-4-E2B-it`（2B パラメータ）で実行したところ、`mokv_on` は関連チャンク（`tls_sw_sendmsg_splice` / `tls_sw_sendmsg_locked`）を動的にルーティングしたものの、正確な原因関数ペア（`tls_sw_sendmsg_locked` ＋ `sk_msg_memcopy_from_iter`）の特定は **`0/10`** でした。これは重要な境界条件を示しています：**MoKV は 2 ms 未満の PCIe H2D 転送コストで外部記憶と 100% の事実想起（Section 1）を提供できますが、複数関数にまたがる複雑なカーネル脆弱性推論そのものはベースモデルの推論能力に依存します。**

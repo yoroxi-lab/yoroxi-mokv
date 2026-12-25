@@ -27,16 +27,12 @@ Traditional ways of giving LLMs new knowledge all carry structural trade-offs:
 
 ## Benchmark Highlights
 
-Full methodology, models, reproduction commands, and raw JSON outputs are published in [benchmarks/RESULTS.md](benchmarks/RESULTS.md).
+All benchmarks are run exclusively on `yoroxi-mokv`'s built-in Python/PyTorch engine (`TransformersMoKVEngine`) on a dedicated idle consumer GPU (`RTX 5060 Ti 16 GB`, `PCIe Gen 4 ×4`, 0 background GPU processes). Full methodology, hardware specs, reproduction commands, and raw JSON outputs are in [benchmarks/RESULTS.md](benchmarks/RESULTS.md) ([日本語版](benchmarks/RESULTS.ja.md)).
 
-- **100-Question 4-Way & 10-Seed Reproducibility (`google/gemma-4-E2B-it`, 1,000 queries at `T=0.2`)**: `mokv_int4` (`top_k=1`) achieves **`99.00 ± 0.00 / 100`** (**`750/750 = 100%`** knowledge recall, **`0/150 = 0%`** unrelated FP, **`0`** stale `v1` leaks, **`100%`** exact unlearning) at **+0 prompt tokens**, running faster than both same-retriever RAG (`18.09s` vs `20.13s`) and Full-Context (`55.02s`).
+- **100-Question 4-Way & 10-Seed Reproducibility (`google/gemma-4-E2B-it`, 1,000 queries at `T=0.2`)**: `mokv_int4` (`top_k=1`) achieves **`99.00 ± 0.00 / 100`** (**`750/750 = 100%`** knowledge recall, **`0/150 = 0%`** unrelated FP, **`0`** stale `v1` leaks, **`100%`** exact unlearning) at **+0 prompt tokens**, running faster than both same-retriever RAG (`18.09 s` vs `20.13 s`) and Full-Context (`55.02 s`).
 - **Zero-Loss `int4` Quantization**: `int4` (`14.94 MB`), `int8` (`22.33 MB`), and `fp16` (`38.88 MB`) achieve identical **`95/100`** accuracy (`2.60×` disk savings).
-- **Linux v6.12 `net/tls/tls_sw.c` (2,790 lines, 10 trials, -99.4% prompt)**: `mokv_on` doubles target function identification (`8/10` vs `4/10` off) and identifies both vulnerable symbols in `4/10` vs `0/10` off.
-- **Autonomous Visual Self-Correction (`Browser -> Vision -> Self-Fix -> .mokv`) & 3-Seed Voxel Pagoda (`3/3` vs `1/3` valid Chrome renders)**:
-
-| Before Autonomous Self-Fix (Vision QA: `FAIL`) | After Autonomous Self-Fix (Vision QA: `PASS`) |
-|---|---|
-| ![Before](benchmarks/assets/visual_self_correction_before.png) | ![After](benchmarks/assets/visual_self_correction_after.png) |
+- **Large-Scale Router (`N = 1,000 .. 10,000`)**: `content_token_filter=True` eliminates natural-language false positives (`40% -> 0%`) and speeds up `N=1,000` p95 routing by **`4.66×`** (`0.123 ms`).
+- **Large-File Encoding & PCIe Gen 4 ×4 H2D Transfer (`Linux v6.12 net/tls/tls_sw.c`, 2,790 lines / 27,824 tokens)**: Encodes the entire file into `142` `int4` `.mokv` chunks in **`8.41 s`** (**`-99.64%`** query prompt tokens), with **`1.88 ms` p50** PCIe H2D KV transfer (`3.75 GB/s` effective).
 
 ---
 

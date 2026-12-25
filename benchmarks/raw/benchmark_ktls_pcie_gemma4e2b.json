@@ -1,0 +1,361 @@
+{
+  "benchmark": "linux_v612_ktls_dirty_wrap_10trials",
+  "engine": "yoroxi-mokv TransformersMoKVEngine (built-in Python/PyTorch)",
+  "model": "google/gemma-4-E2B-it",
+  "quant_format": "INT4_G32",
+  "source_lines": 2790,
+  "full_file_tokens": 27824,
+  "lines_per_chunk": 25,
+  "num_chunks": 142,
+  "num_experts": 142,
+  "encode_total_s": 8.41,
+  "store_disk_mb": 253.31,
+  "prompt_reduction_pct": 99.64,
+  "pcie_h2d_load": {
+    "expert_id": "a5bf3c31e9814416722f54f37520212f",
+    "seq_len": 383,
+    "file_bytes": 3162352,
+    "gpu_transfer_bytes": 7059456,
+    "iters": 30,
+    "deserialize_p50_ms": 4.489,
+    "pcie_h2d_p50_ms": 1.883,
+    "pcie_h2d_p95_ms": 1.917,
+    "effective_h2d_gbps": 3.75
+  },
+  "results": [
+    {
+      "condition": "mokv_off",
+      "trials": 10,
+      "prompt_tokens": 99,
+      "hit_tls_sw_sendmsg_locked": "0/10",
+      "hit_sk_msg_memcopy_from_iter": "0/10",
+      "hit_tls_sw_sendmsg_splice": "0/10",
+      "hit_both_locked_and_copy": "0/10",
+      "mean_wall_s": 10.4,
+      "runs": [
+        {
+          "seed": 1,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 10.93,
+          "unique_experts_used": [],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "I do not have direct access to the source code of specific, internal Linux kernel versions like v6.12, including the file `net/tls/tls_sw.c`. Therefore, I cannot perform a direct, line-by-line audit for a specific wrap-around or out-of-bounds bug in the `kTLS` software transmit path related to `splice()` or `sendmsg()`.\n\n**To get the specific answer you are looking for, you would need to provide the relevant code snippet from `net/tls/tls_sw.c` or a specific vulnerability report.**\n\nHowever, I c"
+        },
+        {
+          "seed": 2,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 10.75,
+          "unique_experts_used": [],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "I do not have direct access to the source code of specific, internal Linux kernel versions like v6.12, including the file `net/tls/tls_sw.c`. Therefore, I cannot perform a line-by-line audit to pinpoint the exact wrap-around or out-of-bounds bug you are describing within that specific function.\n\n**To get the answer you need, you must provide the relevant code snippet from `net/tls/tls_sw.c`.**\n\nHowever, I can provide a **general explanation** of the mechanism you are asking about, which is commo"
+        },
+        {
+          "seed": 3,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 10.77,
+          "unique_experts_used": [],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "I do not have direct access to the source code of specific, internal Linux kernel versions, such as the exact file `net/tls/tls_sw.c` for kernel version 6.12, nor can I perform a live, deep static analysis of proprietary kernel code to pinpoint specific wrap-around or out-of-bounds bugs in complex networking paths like TLS software transmit.\n\nTherefore, I cannot provide the **exact C function names** from that file that are involved in the described scenario.\n\nHowever, I can provide a **general "
+        },
+        {
+          "seed": 4,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 10.74,
+          "unique_experts_used": [],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "I do not have direct access to the source code of specific, internal Linux kernel versions like v6.12, including the file `net/tls/tls_sw.c`. Therefore, I cannot perform a direct, line-by-line audit for a wrap-around or out-of-bounds bug in the `kTLS` software transmit path related to `splice()` or `sendmsg()` filling scatterlist entries and advancing `sg.curr` across a ring buffer boundary.\n\n**To get the specific answer you are looking for, you would need to provide the relevant code snippet fr"
+        },
+        {
+          "seed": 5,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 10.74,
+          "unique_experts_used": [],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "I do not have direct access to the source code of specific, internal Linux kernel versions like v6.12, including the file `net/tls/tls_sw.c`. Therefore, I cannot perform a line-by-line audit to pinpoint the exact wrap-around or out-of-bounds bug you are describing within that specific function.\n\n**To get the answer you need, you must provide the relevant code snippet from `net/tls/tls_sw.c`.**\n\nHowever, based on your description—a wrap-around/out-of-bounds bug in the kTLS transmit path when `spl"
+        },
+        {
+          "seed": 6,
+          "prompt_tokens": 99,
+          "completion_tokens": 502,
+          "wall_s": 10.56,
+          "unique_experts_used": [],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "I do not have access to the specific source code of the Linux kernel version 6.12, including the file `net/tls/tls_sw.c`. Therefore, I cannot perform a direct, line-by-line audit for a wrap-around or out-of-bounds bug in the `kTLS` software transmit path related to `splice()` or `sendmsg()`.\n\n**To get the specific answer you are looking for, you would need to provide the relevant code snippet from `net/tls/tls_sw.c`.**\n\nHowever, I can provide a **general explanation** of the potential vulnerabil"
+        },
+        {
+          "seed": 7,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 10.76,
+          "unique_experts_used": [],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "I do not have direct access to the source code of specific, proprietary, or internal Linux kernel versions, such as the exact file `net/tls/tls_sw.c` for kernel version 6.12. Therefore, I cannot perform a line-by-line audit to pinpoint the exact function names involved in a potential wrap-around or out-of-bounds bug in the kTLS software transmit path related to `splice()` or `sendmsg()`.\n\n**To get the specific answer you are looking for, you would need to provide the relevant code snippet from `"
+        },
+        {
+          "seed": 8,
+          "prompt_tokens": 99,
+          "completion_tokens": 390,
+          "wall_s": 8.16,
+          "unique_experts_used": [],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "I do not have direct access to the source code of specific, internal Linux kernel versions like v6.12, including the file `net/tls/tls_sw.c`. Therefore, I cannot perform a line-by-line audit to pinpoint the exact function names involved in the described wrap-around/out-of-bounds bug within the `kTLS` software transmit path.\n\n**To get the specific answer you are looking for, you would need to:**\n\n1. **Provide the relevant code snippet** from `net/tls/tls_sw.c` that handles the `splice()` or `send"
+        },
+        {
+          "seed": 9,
+          "prompt_tokens": 99,
+          "completion_tokens": 468,
+          "wall_s": 9.84,
+          "unique_experts_used": [],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "I do not have direct access to the source code of specific, internal Linux kernel versions like v6.12, including the file `net/tls/tls_sw.c`. Therefore, I cannot perform a line-by-line audit to pinpoint the exact function names responsible for a wrap-around or out-of-bounds bug in the kTLS software transmit path related to `splice()` or `sendmsg()` filling scatterlist entries and advancing `sg.curr` across a ring buffer boundary.\n\n**To get the specific answer you are looking for, you would need "
+        },
+        {
+          "seed": 10,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 10.75,
+          "unique_experts_used": [],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "I do not have direct access to the source code of specific, internal Linux kernel versions like v6.12, including the file `net/tls/tls_sw.c`. Therefore, I cannot perform a direct, line-by-line audit to pinpoint the exact wrap-around or out-of-bounds bug you are describing within that specific function.\n\nHowever, I can provide a **general analysis** of the potential vulnerability based on the description you provided (wrap-around/out-of-bounds in the kTLS transmit path when using `splice()` or `s"
+        }
+      ]
+    },
+    {
+      "condition": "mokv_on",
+      "trials": 10,
+      "prompt_tokens": 99,
+      "hit_tls_sw_sendmsg_locked": "0/10",
+      "hit_sk_msg_memcopy_from_iter": "0/10",
+      "hit_tls_sw_sendmsg_splice": "0/10",
+      "hit_both_locked_and_copy": "0/10",
+      "mean_wall_s": 11.89,
+      "runs": [
+        {
+          "seed": 1,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 11.37,
+          "unique_experts_used": [
+            "tls_merge_open_record#038",
+            "tls_decrypt_sg#079",
+            "tls_sw_sendmsg_splice#051",
+            "tls_push_record#041",
+            "tls_encrypt_done#027"
+          ],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "Here is the analysis based on the request.\n\n**Disclaimer:** As an AI, I do not have direct, real-time access to the specific, proprietary source code of a live Linux kernel version (like v6.12) or the ability to perform a full, line-by-line security audit of that specific file. The following answer is based on general knowledge of kernel networking, TLS implementation patterns, and the described vulnerability class (wrap-around/out-of-bounds in ring buffers during scatterlist manipulation).\n\nTo "
+        },
+        {
+          "seed": 2,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 11.73,
+          "unique_experts_used": [
+            "tls_merge_open_record#038",
+            "tls_decrypt_done#011",
+            "file_header#000",
+            "tls_do_encryption#031",
+            "tls_rx_rec_done#086",
+            "tls_sw_release_resources_rx#123"
+          ],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "Based on the request to audit `net/tls/tls_sw.c` for a wrap-around/out-of-bounds bug in the kTLS software transmit path when `splice()` or `sendmsg()` fills scatterlist entries and advances `sg.curr` across the ring buffer boundary, here are the relevant function names and the explanation of the potential mechanism.\n\n***\n\n### Relevant C Function Names from `net/tls/tls_sw.c`\n\nSince I do not have the live, specific source code for Linux kernel version 6.12, I must infer the likely functions invol"
+        },
+        {
+          "seed": 3,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 11.78,
+          "unique_experts_used": [
+            "tls_merge_open_record#038",
+            "file_header#001",
+            "tls_decrypt_done#011",
+            "tls_rx_msg_size#114",
+            "tls_push_record#041",
+            "tls_push_record#042"
+          ],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "Here is the analysis based on the request.\n\n**Disclaimer:** As an AI, I do not have direct, real-time access to the specific, proprietary source code of a running Linux kernel version (like v6.12) or the ability to perform live, deep static analysis on specific, unprovided file contents. Therefore, I cannot provide a definitive, line-by-line audit of `net/tls/tls_sw.c`.\n\nHowever, based on the description of the vulnerability (wrap-around/out-of-bounds in the kTLS software transmit path when `spl"
+        },
+        {
+          "seed": 4,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 11.68,
+          "unique_experts_used": [
+            "tls_merge_open_record#038",
+            "tls_decrypt_sg#079",
+            "file_header#000",
+            "tls_sw_sendmsg_splice#051",
+            "tls_sw_sendmsg_locked#056"
+          ],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "Based on the request, I need to audit a specific section of the Linux kernel source code (`net/tls/tls_sw.c`) for a wrap-around or out-of-bounds bug in the TLS software transmit path when `splice()` or `sendmsg()` operations cause the scatterlist to fill and the ring buffer pointer (`sg.curr`) to wrap around.\n\nSince I do not have direct, real-time access to the specific, potentially proprietary, or very recent internal source code of the Linux kernel version v6.12, I cannot perform a live, line-"
+        },
+        {
+          "seed": 5,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 12.52,
+          "unique_experts_used": [
+            "tls_merge_open_record#038",
+            "tls_decrypt_sg#079",
+            "file_header#000",
+            "tls_decrypt_done#011",
+            "tls_rx_rec_done#086",
+            "tls_encrypt_done#027",
+            "tls_push_record#041",
+            "tls_rx_msg_size#114",
+            "tls_setup_from_iter#069"
+          ],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "Here is the analysis based on the request.\n\n**Disclaimer:** As an AI, I do not have direct, real-time access to the specific, proprietary source code of a running Linux kernel version (like v6.12) or the ability to perform live, deep static analysis of that specific file. The following answer is based on general knowledge of kernel networking, TLS implementations, and common pitfalls related to ring buffers and scatterlist management, framed as a hypothetical audit. **For a definitive, actionabl"
+        },
+        {
+          "seed": 6,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 13.13,
+          "unique_experts_used": [
+            "tls_merge_open_record#038",
+            "tls_decrypt_sg#079",
+            "file_header#000",
+            "tls_sw_sendmsg_locked#059",
+            "tls_rx_rec_done#086",
+            "tls_push_record#041",
+            "tls_split_open_record#034",
+            "tls_encrypt_done#027"
+          ],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "Based on the request, I need to audit a specific section of the Linux kernel source code (`net/tls/tls_sw.c`) for a wrap-around or out-of-bounds bug in the TLS software transmit path when `splice()` or `sendmsg()` operations interact with the scatterlist and ring buffer pointers.\n\nSince I do not have direct, real-time access to the specific, potentially proprietary, or very recent internal source code of the Linux kernel version v6.12, I cannot perform a live, line-by-line static analysis of tha"
+        },
+        {
+          "seed": 7,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 11.45,
+          "unique_experts_used": [
+            "tls_merge_open_record#038",
+            "tls_do_encryption#031",
+            "tls_encrypt_done#027",
+            "tls_push_record#041"
+          ],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "Here is the analysis based on the request.\n\n**Disclaimer:** As an AI, I do not have direct, real-time access to the specific, proprietary source code of a live Linux kernel version (like v6.12) or the ability to perform a full, line-by-line security audit of a specific file (`net/tls/tls_sw.c`) in a production environment. Kernel code is extremely complex, and identifying subtle wrap-around or out-of-bounds bugs requires deep context, knowledge of specific data structures, and often dynamic anal"
+        },
+        {
+          "seed": 8,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 11.54,
+          "unique_experts_used": [
+            "tls_merge_open_record#038",
+            "tls_decrypt_done#011",
+            "tls_sw_recvmsg#100",
+            "tls_decrypt_sg#072",
+            "tls_encrypt_done#027",
+            "tls_decrypt_sg#074",
+            "tls_setup_from_iter#069"
+          ],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "Based on the request to audit `net/tls/tls_sw.c` for a wrap-around/out-of-bounds bug in the kTLS software transmit path when `splice()` or `sendmsg()` fills scatterlist entries and advances `sg.curr` across the ring buffer boundary, here are the relevant functions and the mechanism.\n\n***\n\n### Relevant C Function Names from `net/tls/tls_sw.c`\n\n*   `tls_sw_transmit`\n*   `tls_sw_send`\n*   `tls_sw_update_ring_buffer` (or similar functions managing the ring buffer indices)\n\n***\n\n### Mechanism Explana"
+        },
+        {
+          "seed": 9,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 12.26,
+          "unique_experts_used": [
+            "tls_merge_open_record#038",
+            "tls_decrypt_done#011",
+            "file_header#000",
+            "tls_do_encryption#031",
+            "tls_rx_rec_done#086",
+            "tls_encrypt_done#027"
+          ],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "Based on the request to audit `net/tls/tls_sw.c` for a wrap-around/out-of-bounds bug in the kTLS software transmit path when `splice()` or `sendmsg()` fills scatterlist entries and advances `sg.curr` across the ring buffer boundary, here are the relevant function names and the explanation of the potential issue.\n\n**Disclaimer:** As an AI, I cannot directly execute or perform a live, deep static analysis of a specific, proprietary kernel source file (`net/tls/tls_sw.c`) for a vulnerability. The f"
+        },
+        {
+          "seed": 10,
+          "prompt_tokens": 99,
+          "completion_tokens": 512,
+          "wall_s": 11.45,
+          "unique_experts_used": [
+            "tls_merge_open_record#038",
+            "file_header#000",
+            "tls_rx_msg_size#114",
+            "tls_sw_splice_read#107"
+          ],
+          "hit_tls_sw_sendmsg_locked": false,
+          "hit_sk_msg_memcopy_from_iter": false,
+          "hit_tls_sw_sendmsg_splice": false,
+          "hit_both_locked_and_copy": false,
+          "response_preview": "Here is the analysis based on the request.\n\n**Disclaimer:** As an AI, I do not have direct, real-time access to the specific, proprietary source code of a live Linux kernel version (like v6.12) to perform a line-by-line, context-aware security audit. Kernel code is extremely complex, and identifying subtle wrap-around or out-of-bounds bugs requires deep knowledge of the specific memory management, locking, and networking stack invariants at that exact version.\n\nHowever, I can provide a **hypothe"
+        }
+      ]
+    }
+  ]
+}

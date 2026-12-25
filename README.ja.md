@@ -25,16 +25,12 @@
 
 ## ベンチマークハイライト
 
-使用ハードウェア（GPU / VRAM / CPU / DRAM）・使用モデル・テスト条件・再現コマンド・生 JSON 出力の詳細は [benchmarks/RESULTS.ja.md](benchmarks/RESULTS.ja.md)（[English](benchmarks/RESULTS.md)）を参照してください。
+すべての計測は外部推論サーバを一切使わず、`yoroxi-mokv` 組み込みの Python/PyTorch エンジン（`TransformersMoKVEngine`）＋完全アイドル GPU（`RTX 5060 Ti 16 GB`, `PCIe Gen 4 ×4`）で実施しています。詳細なハードウェア仕様・再現コマンド・生 JSON ログは [benchmarks/RESULTS.ja.md](benchmarks/RESULTS.ja.md)（[English](benchmarks/RESULTS.md)）を参照してください。
 
-- **100 問 4 条件比較 & 10 シード再現性（`google/gemma-4-E2B-it`, 計 1,000 クエリ, `T=0.2`）**: `mokv_int4`（`top_k=1`）が **`99.00 ± 0.00 / 100`**（知識想起 **`750/750 = 100%`**、無関係誤発火 **`0/150 = 0%`**、旧版漏洩 `0`、即時忘却 `100%`）を **プロンプト +0 トークン** で達成し、同一リトリーバー通常 RAG（`20.13s`）および全文プロンプト（`55.02s`）より高速（`18.09s`）。
+- **100 問 4 条件比較 & 10 シード再現性（`google/gemma-4-E2B-it`, 計 1,000 クエリ, `T=0.2`）**: `mokv_int4`（`top_k=1`）が **`99.00 ± 0.00 / 100`**（知識想起 **`750/750 = 100%`**、無関係誤発火 **`0/150 = 0%`**、旧版漏洩 `0`、即時忘却 `100%`）を **プロンプト +0 トークン** で達成し、同一リトリーバー通常 RAG（`20.13 秒`）および全文プロンプト（`55.02 秒`）より高速（`18.09 秒`）。
 - **`int4` 量子化劣化ゼロ**: `int4`（`14.94 MB`）・`int8`（`22.33 MB`）・`fp16`（`38.88 MB`）で精度完全一致（**`95/100`**、`2.60×` 圧縮）。
-- **Linux v6.12 `net/tls/tls_sw.c`（2,790 行・10 回試行・プロンプト -99.4%）**: `mokv_on` が脆弱性関連関数特定率を倍増（`8/10` vs `4/10`）、両方特定 `4/10` vs `0/10`。
-- **自律的 Visual Self-Correction & Voxel Pagoda 3 シード比較（Chrome 正常描画 `3/3` vs `1/3`）**:
-
-| 自律修正前（Vision QA: `FAIL`） | 自律修正後（Vision QA: `PASS`） |
-|---|---|
-| ![Before](benchmarks/assets/visual_self_correction_before.png) | ![After](benchmarks/assets/visual_self_correction_after.png) |
+- **大規模ルータースケーリング（`N = 1,000 .. 10,000`）**: `content_token_filter=True` で自然文誤発火を `40% → 0%` に解消し、`N=1,000` p95 遅延を **`4.66×` 高速化**（`0.123 ms`）。
+- **大規模ファイル記憶化 & PCIe Gen 4 ×4 H2D 転送（Linux v6.12 `net/tls/tls_sw.c`, 2,790 行 / 27,824 tok）**: 全ファイルを **`8.41 秒`** で `142` 個の `int4` `.mokv` へ記憶化（クエリプロンプト **`-99.64%`**）、PCIe H2D KV 転送 **p50 `1.88 ms`**（実効 `3.75 GB/s`）。
 
 ---
 
