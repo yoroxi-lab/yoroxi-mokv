@@ -83,6 +83,14 @@ Prompts contain **only** metadata anchors (`file`, `file_id`, `updated_at` — z
 | `mokv_on` (folded + `.mokv`) | `472–480` (**-45.8%**) | **PASS (`exit=0`)** | **PASS (`256/4096`)** | **`2/3 (66.7%)`** |
 | `full_prompt` (upper bound) | `873–881` | PASS | PASS | `3/3 (100%)` |
 
+### 2.5 Non-Coding 2-Hop QA, 10,000-Expert Scaling, and Runtime Overhead (v0.2.0)
+
+- **Non-Coding 2-Hop Bilingual QA (`Gemma-4-E2B-it`, `int4` `.mokv`)**: Across 4 non-coding 2-hop chains (oceanography, history, battery industry, and Japanese Arctic research) where prompts never mention the bridge entity, `mokv_off` scores **0/4 (0%)** while `mokv_on` achieves **4/4 (100%)** (10/10 fact keywords) and **3/3 (100%)** on single-hop bilingual QA, with mid-decode transitions observed between hop-1 and hop-2 experts.
+- **10,000-Expert Bank Scaling (`scripts/benchmark_scale_n10000.py`)**: With inverted-index pruning, matched-candidate background-std guarding, and a `log10(N)` raw-score floor:
+  - `N = 1,000`: **10/10 (100%) Recall@1**, **0% stale `v1` co-activation**, **0/20 (0%) FP**, **0.56 ms** p50 routing latency.
+  - `N = 10,000`: **10/10 (100%) Recall@1**, **0% stale `v1` co-activation**, **3/20 (15%) FP** (down from 20/20 unguarded), **8.81 ms** p50 routing latency (pure Python).
+- **Live Server Latency Breakdown (`Gemma-4-26B-A4B-it` Q4_G32, Intel Arc Pro B70)**: Prefill TTFT overhead is **< 0.1%** at 1,500 prompt tokens (`21.14s -> 21.17s`), confirming prefill immutability. Uncached 16-token CPU rolling-window embedding reduces decode from `48.6 -> 26.2 tok/s` (`+17 ms/step`), pointing directly to ring-buffer embedding caching as a clean next optimization.
+
 ---
 
 ## 3. Open Science & Reciprocal Distillation Statement
