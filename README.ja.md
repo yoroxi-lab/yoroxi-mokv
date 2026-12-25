@@ -17,7 +17,7 @@
 | **MoKV (Unified Split-KV)** | **なし（0 トークン増）** | **なし（Prefill 完全不変）** | **不要** | **即時（`.mokv` 削除のみ）** |
 
 - **Prefill に一切介入しない**: 既存の Prefix Cache 再利用ロジックに悪影響を与えません。
-- **モデル非依存 & 量子化汎用**: Dense / MoE / Hybrid 構造を問わず動作し、`int4` / `int8` / `fp16` の `.mokv` 保存に対応します。
+- **アーキテクチャ非依存 & 量子化汎用**: Dense / MoE / Hybrid 構造を問わず同一機構で動作し、`int4` / `int8` / `fp16` の `.mokv` 保存に対応します（`.mokv` バイナリ自体は `model_identify` でモデル固有にバインドされ、異種モデル間移行はサイドカー UTF-8 テキストからの `mokv export` / `mokv import` でロスレスに行えます）。
 - **スケールしても定数コスト**: 記憶が増えても Decode 時に読み込むのは Router が選んだ `top_k` 個（既定 1〜2 個）の `.mokv` のみです。
 - **コンパクトな `.mokv`（`YRNKV002` v2）バイナリ形式**: `int4` / `int8` / `fp16` 量子化および 32 バイト `model_identify` バインドを備えたシャード永続化フォーマット。
 

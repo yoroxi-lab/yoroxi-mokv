@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import re
+import zlib
 from dataclasses import dataclass, field
 from typing import Callable, Sequence
 
@@ -21,6 +22,8 @@ import numpy as np
 
 _STOPWORDS = frozenset(
     {
+        "is", "in", "to", "of", "on", "at", "by", "as", "an", "be", "or", "it",
+        "do", "did", "we", "he", "my", "so", "no", "up",
         "the", "and", "for", "that", "this", "with", "from", "what", "which",
         "are", "was", "were", "has", "have", "does", "use", "any", "all",
         "can", "you", "your", "not", "but", "into", "exact", "command",
@@ -60,6 +63,7 @@ class MoKVRouterConfig:
     switch_margin: float = 0.04
     grace_steps: int = 3
     mmr_overlap: float = 0.60
+    secondary_ratio: float = 0.0  # optional rank>=2 relative score floor (e.g. 0.65 for single-fact precision)
     time_bonus: float = 0.04
     novelty_tau: float = 0.35
     step0_gamma: float = 0.995
@@ -126,6 +130,7 @@ class MoKVRouter:
         self.config = config or MoKVRouterConfig()
         self._token_decoder = token_decoder
         self._content_cache: dict[int, bool] = {}
+        self._digit_cache: dict[int, tuple[str, bool] | None] = {}
         self._entries: dict[str, _ExpertEntry] = {}
         self._df: dict[int, int] = {}
         self._postings: dict[int, set[str]] = {}
@@ -134,14 +139,40 @@ class MoKVRouter:
         if not self.config.content_token_filter or self._token_decoder is None:
             return [int(t) for t in token_ids]
         out: list[int] = []
+        num_buf = ""
+
+        def _flush_num() -> None:
+            nonlocal num_buf
+            if len(num_buf) >= 2:
+                out.append(-1 - (zlib.crc32(num_buf.encode("ascii")) & 0x7FFFFFFF))
+            num_buf = ""
+
         for raw_t in token_ids:
             tid = int(raw_t)
             ok = self._content_cache.get(tid)
             if ok is None:
-                ok = is_content_token(self._token_decoder(tid))
+                decoded = self._token_decoder(tid)
+                ok = is_content_token(decoded)
                 self._content_cache[tid] = ok
+                stripped = decoded.strip()
+                if stripped and stripped.isascii() and stripped.isdigit():
+                    has_lead_ws = decoded[0].isspace() if decoded else False
+                    self._digit_cache[tid] = (stripped, has_lead_ws)
+                else:
+                    self._digit_cache[tid] = None
+            dig = self._digit_cache.get(tid)
+            if dig is not None:
+                d_str, has_lead_ws = dig
+                if has_lead_ws and num_buf:
+                    _flush_num()
+                num_buf += d_str
+                continue
+            if num_buf:
+                _flush_num()
             if ok:
                 out.append(tid)
+        if num_buf:
+            _flush_num()
         return out
 
     def __len__(self) -> int:
@@ -494,11 +525,14 @@ class MoKVRouter:
                     passing.insert(0, best_active)
                     best_active.hysteresis_kept = True
 
-        # Select top_k with Routing MMR Gate (exp44)
+        # Select top_k with Secondary Ratio Guard + Routing MMR Gate
         selected: list[RouteCandidate] = []
         for c in passing:
             if len(selected) >= self.config.top_k:
                 break
+            if selected and self.config.secondary_ratio > 0.0:
+                if c.raw_score < selected[0].raw_score * self.config.secondary_ratio:
+                    continue
             if self.config.mmr_overlap > 0.0 and selected:
                 rejected_by = None
                 for prev in selected:

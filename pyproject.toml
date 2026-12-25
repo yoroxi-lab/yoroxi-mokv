@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yoroxi-mokv"
-version = "0.2.1"
+version = "0.3.0"
 description = "Unified Split-KV MoKV (Mixture of KV): Reference implementation, standalone OpenAI-compatible server, and CLI tools"
 readme = "README.md"
 authors = [
